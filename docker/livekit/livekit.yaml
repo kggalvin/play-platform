@@ -1,0 +1,13 @@
+# LiveKit SFU server config for Play Platform (INFRA-001).
+# Keys (API key/secret) are injected from the environment by the entrypoint
+# via LIVEKIT_KEYS so no credentials live in this file.
+port: 7880
+rtc:
+  udp_port: 46800
+  # Restrict the relay range to what compose publishes; tighten for prod.
+  port_range_start: 47100
+  port_range_end: 47200
+  use_external_ip: true
+# Single-node dev: no redis, no distributed config needed.
+logging:
+  level: info

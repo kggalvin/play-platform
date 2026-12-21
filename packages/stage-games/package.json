@@ -1,0 +1,10 @@
+{
+  "name": "@play-platform/stage-games", "version": "0.1.0", "private": true, "type": "module",
+  "exports": {
+    ".": { "types": "./dist/src/index.d.ts", "default": "./dist/src/index.js" },
+    "./client": { "types": "./dist/src/client.d.ts", "default": "./dist/src/client.js" }
+  },
+  "scripts": { "build": "tsc -b" },
+  "dependencies": { "@play-platform/contracts": "0.1.0" },
+  "devDependencies": { "@play-platform/game-runtime": "0.1.0" }
+}

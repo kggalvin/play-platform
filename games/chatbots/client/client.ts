@@ -1,0 +1,2 @@
+import { createStageClient } from '@play-platform/stage-games/client';
+export function create() { return createStageClient('Just Between Us Chatbots', 'chatbots', new URL('art.svg', import.meta.url).href); }

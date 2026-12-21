@@ -1,0 +1,44 @@
+name: play-platform-integration
+services:
+  media:
+    image: play-platform-livekit:latest
+    entrypoint: ["/livekit-server", "--config", "/etc/livekit/integration.yaml"]
+    volumes:
+      - ./docker/livekit/integration.yaml:/etc/livekit/integration.yaml:ro
+    environment:
+      LIVEKIT_KEYS: "integration-only: integration-only-not-for-production"
+    restart: "no"
+    ports:
+      - "127.0.0.1:18944:18944"
+      - "127.0.0.1:18945:18945/udp"
+      - "127.0.0.1:18946:18946"
+  session:
+    image: node:22-slim
+    working_dir: /app
+    volumes:
+      - .:/app:ro
+    command: ["node", "services/session-service/dist/src/server.js"]
+    restart: "no"
+    environment:
+      PORT: "8940"
+      LIVEKIT_URL: ws://127.0.0.1:18944
+      LIVEKIT_API_KEY: integration-only
+      LIVEKIT_API_SECRET: integration-only-not-for-production
+      TURN_STATIC_AUTH_SECRET: integration-only-not-for-production
+      PUBLIC_BASE_URL: http://127.0.0.1:18941
+      DEFAULT_GAME_ID: org.little-games.graphogram
+    ports:
+      - "127.0.0.1:18940:8940"
+  web:
+    image: node:22-slim
+    working_dir: /app
+    volumes:
+      - .:/app
+    command: ["npm", "run", "dev", "-w", "apps/browser-shell", "--", "--host", "0.0.0.0", "--port", "18941", "--strictPort"]
+    restart: "no"
+    environment:
+      SESSION_SERVICE_URL: http://session:8940
+    ports:
+      - "127.0.0.1:18941:18941"
+    depends_on:
+      - session

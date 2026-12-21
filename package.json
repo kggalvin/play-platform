@@ -1,0 +1,37 @@
+{
+  "name": "play-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/contracts",
+    "packages/game-runtime",
+    "packages/game-sdk",
+    "packages/stage-games",
+    "services/session-service",
+    "services/mcp-gateway",
+    "apps/browser-shell",
+    "games/*"
+  ],
+  "scripts": {
+    "build": "tsc -b packages/contracts packages/game-runtime packages/game-sdk services/session-service services/mcp-gateway games/movement games/graphogram && npm run build:games",
+    "build:games": "node scripts/build-games.mjs",
+    "game:init": "node scripts/create-game.mjs",
+    "test:little-games": "node --test scripts/little-games.test.mjs && npm test --prefix vendor/gamebrain",
+    "test:gameplay": "node scripts/native-gameplay.browser.mjs",
+    "test:games": "node scripts/native-gameplay.browser.mjs --all",
+    "test:game-cards": "node scripts/game-cards.browser.mjs",
+    "clean": "tsc -b --clean packages/contracts packages/game-runtime packages/game-sdk services/session-service services/mcp-gateway games/movement games/graphogram && rm -rf apps/browser-shell/dist",
+    "typecheck": "npm run build && npm run typecheck -w apps/browser-shell",
+    "test": "npm run build && node --test \"scripts/*.test.mjs\" \"packages/*/dist/test/*.test.js\" \"services/*/dist/test/*.test.js\" \"games/*/dist/test/*.test.js\"",
+    "start": "./start.sh"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "@types/node": "^22.10.2",
+    "@types/ws": "^8.5.14"
+  }
+}

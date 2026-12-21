@@ -1,0 +1,33 @@
+{
+  "name": "@play-platform/session-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "scripts": {
+    "build": "tsc -b",
+    "start": "node dist/src/server.js"
+  },
+  "dependencies": {
+    "@play-platform/contracts": "0.1.0",
+    "@play-platform/game-sdk": "0.1.0",
+    "@play-platform/game-runtime": "0.1.0",
+    "@play-platform/games-movement": "0.1.0",
+    "@play-platform/games-graphogram": "0.1.0",
+    "@play-platform/games-dunno": "0.1.0",
+    "@play-platform/games-charades": "0.1.0",
+    "@play-platform/games-improv": "0.1.0",
+    "@play-platform/games-mafia": "0.1.0",
+    "@play-platform/games-cold-read": "0.1.0",
+    "@play-platform/games-sherlock-hmmms": "0.1.0",
+    "@play-platform/games-chatbots": "0.1.0",
+    "@play-platform/games-over-your-shoulder": "0.1.0",
+    "@play-platform/games-semantic": "0.1.0",
+    "ws": "^8.18.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.5.14"
+  },
+  "types": "./dist/src/index.d.ts"
+}

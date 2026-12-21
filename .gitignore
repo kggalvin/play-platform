@@ -1,0 +1,11 @@
+.env
+node_modules/
+dist/
+apps/browser-shell/public/library/
+
+# Third-party source, models, and standalone imports retained only on the
+# development host. They are not cleared for redistribution in this public repo.
+vendor/
+games/*/index.html
+games/*/upstream.json
+games/*/UPSTREAM.md

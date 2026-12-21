@@ -1,0 +1,27 @@
+import test from 'node:test';
+import { createServer } from 'node:http';
+import { GameCatalog } from '../dist/src/catalog.js';
+import { SessionManager } from '../dist/src/manager.js';
+import { MemoryDurableStore, MemoryEphemeralStore } from '../dist/src/store.js';
+import { attachWsServer } from '../dist/src/ws-server.js';
+test('full boot', async (t) => {
+  const durable = new MemoryDurableStore();
+  const ephemeral = new MemoryEphemeralStore();
+  const catalog = GameCatalog.default();
+  const manager = new SessionManager({ durable, ephemeral, catalog, config: { livekitUrl: 'w', livekitApiKey: 'k', livekitApiSecret: 's', turnAuthSecret: 't', turnHost: 'h', stunUrls: ['stun:x'], publicBaseUrl: 'http://x', defaultGameId: 'org.play.movement' } });
+  t.diagnostic('constructed');
+  const http = createServer();
+  const handle = attachWsServer(http, { manager, ephemeral, getSessionInfo: async () => undefined, getManifestForSession: async () => undefined, getParticipant: async () => undefined });
+  t.diagnostic('ws attached');
+  await new Promise((r) => http.listen(0, '127.0.0.1', r));
+  t.diagnostic('listening ' + http.address().port);
+  const res = await fetch('http://127.0.0.1:' + http.address().port + '/api/session', { method: 'POST' });
+  t.diagnostic('create ' + res.status);
+  const body = await res.json();
+  t.diagnostic('session ' + body.sessionId);
+  await handle.close();
+  t.diagnostic('ws closed');
+  http.closeAllConnections?.();
+  await new Promise((r) => http.close(r));
+  t.diagnostic('http closed');
+});

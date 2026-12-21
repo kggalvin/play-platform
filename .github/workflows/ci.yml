@@ -1,0 +1,9 @@
+name: Planning package check
+on: [push, pull_request]
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: test -f AGENTS.md && test -f docs/contracts.md && test -f docs/architecture.md
+# Replace/add real typecheck, lint, unit and browser tests when source exists.

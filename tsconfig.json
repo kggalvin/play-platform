@@ -1,0 +1,12 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/contracts" },
+    { "path": "packages/game-runtime" },
+    { "path": "packages/game-sdk" },
+    { "path": "services/session-service" },
+    { "path": "services/mcp-gateway" },
+    { "path": "games/movement" },
+    { "path": "games/graphogram" }
+  ]
+}

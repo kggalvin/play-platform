@@ -1,0 +1,109 @@
+# Play Platform local stack. Served behind Traefik (file provider) at
+# https://videohead.duckdns.org/play-platform/ — see /opt/traefik/dynamic.yml.
+#
+# Ports: web :8941, session-service :8940 (REST + WS), mcp-gateway :8942,
+# coturn :3478. Secrets come from .env (see .env.example); nothing is
+# committed.
+name: play-platform
+
+services:
+  livekit:
+    build:
+      context: ./docker/livekit
+    restart: unless-stopped
+    environment:
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?set in .env}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set in .env}
+    ports:
+      # Signaling WebSocket (browsers + server SDKs connect here).
+      - "${LIVEKIT_PUBLISH_PORT:-7880}:7880"
+      # Media UDP.
+      - "46800:46800/udp"
+      # Media relay range (must match livekit.yaml rtc.port_range).
+      - "47100-47200:47100-47200/udp"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:7880/ >/dev/null 2>&1 || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+
+  session-service:
+    build:
+      context: .
+      dockerfile: services/session-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "8940"
+      LIVEKIT_URL: ${LIVEKIT_URL:?set in .env}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?set in .env}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set in .env}
+      TURN_STATIC_AUTH_SECRET: ${TURN_STATIC_AUTH_SECRET:?set in .env}
+      TURN_HOST: ${TURN_HOST:-turn.play-platform.local}
+      STUN_URLS: ${STUN_URLS:-stun:stun.l.google.com:19302}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://videohead.duckdns.org/play-platform}
+      DEFAULT_GAME_ID: ${DEFAULT_GAME_ID:-org.play.movement}
+      # File-registered games tree (loaded at boot; POST /api/games/reload
+      # or SIGHUP rescans without a rebuild).
+      GAMES_DIR: /app/games
+      # Postgres/Redis adapters land with INFRA-001; v0.1 runs in-memory.
+      DATABASE_URL: ${DATABASE_URL:-}
+      REDIS_URL: ${REDIS_URL:-}
+    ports:
+      - "127.0.0.1:${SESSION_PORT:-8940}:8940"
+    depends_on:
+      - livekit
+    healthcheck:
+      # node-slim has no wget/curl; use node's fetch.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8940/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+
+  mcp-gateway:
+    build:
+      context: .
+      dockerfile: services/mcp-gateway/Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "8942"
+      # The gateway authenticates against the session service in production
+      # wiring; v0.1 standalone runs with its bridge configured in-process.
+      SESSION_SERVICE_URL: http://session-service:8940
+      # TTS (ADR-008): LiteLLM on this host provides OpenAI-compatible
+      # /audio/speech. Add ELEVENLABS_API_KEY for the direct provider.
+      LITELLM_BASE_URL: ${LITELLM_BASE_URL:-http://litellm-litellm-1:4000}
+      LITELLM_TTS_API_KEY: ${LITELLM_TTS_API_KEY:-}
+      LITELLM_TTS_MODEL: ${LITELLM_TTS_MODEL:-openai/gpt-4o-mini-tts}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      # Bearer token for /mcp and /tts callers (ADR-007 auth).
+      GATEWAY_API_TOKEN: ${GATEWAY_API_TOKEN:?set in .env}
+    ports:
+      - "127.0.0.1:${MCP_PORT:-8942}:8942"
+    networks:
+      - default
+      - ai-mesh
+    depends_on:
+      - session-service
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/browser-shell/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8941}:80"
+
+  turn:
+    build:
+      context: ./docker/turn
+    restart: unless-stopped
+    environment:
+      TURN_STATIC_AUTH_SECRET: ${TURN_STATIC_AUTH_SECRET:?set in .env}
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "49152-49999:49152-49999/udp"
+networks:
+  ai-mesh:
+    external: true
+    name: ai-mesh

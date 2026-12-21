@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SCOPE_BY_ROLE, type ActionContext } from '@play-platform/contracts';
+import { AuthoritativeRuntime } from '@play-platform/game-runtime';
+import { improvRuntime, exercises, type ImprovState } from '../src/index.js';
+test('exercise selection, shared offers, stale turns, custom cards, identity and observer controls', async () => {
+  assert.equal(exercises.length, 48);
+  const runtime = new AuthoritativeRuntime(improvRuntime);
+  await runtime.createInstance({ sessionId: 'session', gameInstanceId: 'game', seed: 'seed' });
+  const host: ActionContext = { sessionId: 'session', gameInstanceId: 'game', actorId: 'host', actorKind: 'human', grantedScopes: SCOPE_BY_ROLE.host };
+  const guest = { ...host, actorId: 'guest', grantedScopes: SCOPE_BY_ROLE.player };
+  let counter = 0;
+  const submit = (actor: ActionContext, type: string, payload: unknown = {}) => runtime.submit('game', actor, { actionId: String(counter++), type, payload });
+  await submit(host, 'ready'); await submit(guest, 'ready');
+  await submit(guest, 'select', { scene: 0, index: 2 });
+  await submit(host, 'offer', { scene: 1, beat: 0, text: 'The kettle is missing.', actorId: 'guest' });
+  assert.equal((await submit(guest, 'offer', { scene: 1, beat: 0, text: 'stale' })).receipt.status, 'rejected');
+  await submit(guest, 'offer', { scene: 1, beat: 1, text: 'Check the suitcase.' });
+  const state = (await runtime.snapshotFor('game'))!.state as ImprovState;
+  assert.equal(state.exercise.name, exercises[2]!.name);
+  assert.deepEqual(state.offers.map(offer => offer.actorId), ['host', 'guest']);
+  assert.equal((await submit({ ...guest, grantedScopes: SCOPE_BY_ROLE.observer }, 'ready')).receipt.status, 'rejected');
+  assert.equal((await submit(host, 'custom', { scene: 1, card: {} })).receipt.status, 'rejected');
+  await submit(host, 'custom', { scene: 1, card: { name: 'Test', focus: 'Custom', tradition: 'My exercises', min: 2, play: 'Pass a cup', solo: 'Hold a cup' } });
+  const next = (await runtime.snapshotFor('game'))!.state as ImprovState;
+  assert.equal(next.scene, 2); assert.equal(next.beat, 0); assert.deepEqual(next.offers, []);
+  assert.deepEqual(await improvRuntime.restore(next), next);
+});

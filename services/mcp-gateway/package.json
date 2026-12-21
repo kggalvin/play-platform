@@ -1,0 +1,17 @@
+{
+  "name": "@play-platform/mcp-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "scripts": {
+    "build": "tsc -b",
+    "start": "node dist/src/main.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "@play-platform/contracts": "0.1.0",
+    "zod": "^3.24.1"
+  },
+  "types": "./dist/src/index.d.ts"
+}

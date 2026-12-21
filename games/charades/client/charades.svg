@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 624 435">
+<defs>
+ <pattern id="grain" width="8" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(31)"><path d="M2 0v9" stroke="#1d1454" stroke-width="2.2"/></pattern>
+ <path id="hand" d="M-30 405 85 278Q109 242 122 201L156 96Q165 76 179 85Q187 90 185 103L173 179 229 54Q236 35 251 39Q263 42 259 65L219 196 293 84Q306 68 317 78Q326 86 316 104L251 224 322 166Q337 153 347 163Q356 175 340 191L277 253 236 317Q235 324 250 318L304 292Q331 281 344 297Q354 308 337 318L294 345 249 386Q226 408 185 421L148 475 -30 475Z"/>
+ <g id="lines" fill="none" stroke="#1d1454" stroke-width="2.2" stroke-linecap="round">
+  <path d="M170 147l11 4m-2 4-7-2M226 106l15 5m-14-2 10 4M277 135l12 8m-13-3 7 5M296 201l7 10M135 247q59-25 105 36m-110-20q41-24 95 23m-28-29q-62 33-54 97m75-45q-45 3-44 81m92-56 12 8M89 332l36 30m-46-24 36 29"/>
+ </g>
+</defs>
+<rect width="624" height="435" fill="#3929d4"/>
+<ellipse cx="323" cy="201" rx="166" ry="150" fill="none" stroke="#f7fd91" stroke-width="2" stroke-dasharray="1 8" stroke-linecap="round"/>
+<g transform="rotate(180 312 217.5)">
+ <use href="#hand" fill="#eddaf4"/>
+ <use href="#lines"/>
+ <path d="M52 321l117 121-6 32H-30v-70z" fill="url(#grain)"/>
+</g>
+<use href="#hand" fill="#f7fd91"/>
+<use href="#lines"/>
+<path d="M52 321l117 121-6 32H-30v-70z" fill="url(#grain)"/>
+</svg>

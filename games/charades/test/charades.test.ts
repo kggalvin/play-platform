@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { type ActionContext, SCOPE_BY_ROLE } from '@play-platform/contracts';
+import { AuthoritativeRuntime } from '@play-platform/game-runtime';
+import { createCharadesRuntime, type CharadesView } from '../src/index.js';
+const host: ActionContext = { sessionId: 'session', gameInstanceId: 'game', actorId: 'host', actorKind: 'human', grantedScopes: SCOPE_BY_ROLE.host };
+const guest: ActionContext = { ...host, actorId: 'guest', grantedScopes: SCOPE_BY_ROLE.player };
+test('actor-only prompt, guesses, awards, rotation, dedupe and observer isolation', async () => {
+  const runtime = new AuthoritativeRuntime(createCharadesRuntime(() => 0, () => 0));
+  await runtime.createInstance({ sessionId: 'session', gameInstanceId: 'game', seed: 'seed' });
+  let sequence = 0;
+  const submit = (actor: ActionContext, type: string, payload: unknown = {}) => runtime.submit('game', actor, { actionId: String(sequence++), type, payload });
+  await submit(host, 'ready'); await submit(guest, 'ready');
+  assert.equal((await submit(guest, 'next', { turn: 0 })).receipt.status, 'rejected');
+  await submit(host, 'deck', { turn: 0, prompts: ['Fold a fitted sheet'] });
+  await submit(host, 'next', { turn: 0 });
+  const actorView = (await runtime.snapshotFor('game', host))!.state as CharadesView;
+  assert.equal(actorView.prompt, 'Fold a fitted sheet');
+  for (const actor of [undefined, guest, { ...host, grantedScopes: SCOPE_BY_ROLE.observer }]) {
+    const state = (await runtime.snapshotFor('game', actor))!.state as CharadesView;
+    assert.equal('prompt' in state, false);
+    assert.equal('deck' in state, false);
+  }
+  await assert.rejects(runtime.snapshotFor('game', { ...host, sessionId: 'other' }));
+  assert.equal((await submit(host, 'guess', { turn: 1, text: actorView.prompt })).receipt.status, 'rejected');
+  const answer = { actionId: 'correct', type: 'guess', payload: { turn: 1, text: actorView.prompt } };
+  assert.equal((await runtime.submit('game', guest, answer)).receipt.status, 'accepted');
+  assert.equal((await runtime.submit('game', guest, answer)).applied, false);
+  const revealed = (await runtime.snapshotFor('game'))!.state as CharadesView;
+  assert.equal(revealed.phase, 'reveal');
+  assert.deepEqual(revealed.players.map(player => player.points), [1, 1]);
+  await submit(host, 'next', { turn: 1 });
+  assert.equal(((await runtime.snapshotFor('game', host))!.state as CharadesView).prompt, undefined);
+  assert.equal(((await runtime.snapshotFor('game', guest))!.state as CharadesView).prompt, 'Fold a fitted sheet');
+  await submit(guest, 'award', { turn: 2, playerId: 'host' });
+  assert.deepEqual(((await runtime.snapshotFor('game'))!.state as CharadesView).players.map(player => player.points), [2, 2]);
+});
+test('timer and actor departure finish rounds without scoring; malformed decks fail', async () => {
+  let clock = 0;
+  const runtime = createCharadesRuntime(() => clock, () => 0);
+  let state = await runtime.create({ sessionId: 'session', gameInstanceId: 'game', seed: 'seed' });
+  state = await runtime.applyAction({ actionId: 'ready', type: 'ready', payload: {} }, host, state);
+  state = await runtime.applyAction({ actionId: 'next', type: 'next', payload: {} }, host, state);
+  clock = 60_000;
+  const ended = (await runtime.advanceTime!(state))!;
+  assert.equal(ended.phase, 'reveal');
+  assert.equal(ended.players[0]!.points, 0);
+  assert.equal(await runtime.advanceTime!(ended), undefined);
+  assert.equal((await runtime.applyAction({ actionId: 'leave', type: 'leave', payload: {} }, host, state)).reason, 'Actor left');
+  await assert.rejects(runtime.validateAction({ actionId: 'deck', type: 'deck', payload: { turn: 1, prompts: [] } }, host, ended));
+});

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 536" fill="none">
+ <title>Talking in counterpoint</title>
+ <defs>
+  <pattern id="halftone" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-27)">
+   <circle cx="4" cy="4" r="2.8" fill="#33105e"/>
+  </pattern>
+  <pattern id="scan" width="6" height="6" patternUnits="userSpaceOnUse">
+   <path d="M0 1H6" stroke="#33105e" stroke-width="1.5"/>
+  </pattern>
+  <path id="profile" d="M73 473Q101 344 51 275Q9 226 23 148Q24 87 88 46C183-12 285 50 280 152L273 167Q268 184 300 214Q307 225 299 231L282 237Q274 239 279 250L286 260Q289 266 280 269L244 269Q228 277 239 278L281 281Q289 282 282 292L272 300 275 320Q276 351 241 354L178 348Q156 349 151 399L155 473Z"/>
+  <clipPath id="mask"><use href="#profile"/></clipPath>
+  <g id="singer" stroke="#33105e" stroke-linejoin="round">
+   <use href="#profile" transform="translate(-17 13)" fill="#33105e"/>
+   <use href="#profile" stroke-width="4"/>
+   <g clip-path="url(#mask)">
+    <path d="M17 62 204 47Q99 37 106 171T199 248L137 350 125 497-5 490Z" fill="url(#halftone)" stroke="none"/>
+    <path d="M211 182Q257 154 291 172Q263 148 219 164Z" fill="#33105e"/>
+    <path d="M208 196Q247 215 268 179Z" fill="#fbfae1" stroke-width="3"/>
+    <path d="M178 200Q198 189 207 197Q209 181 224 176"/>
+    <circle cx="253" cy="190" r="8" fill="#33105e"/><circle cx="255" cy="188" r="2.5" fill="white"/>
+    <path d="M169 190Q164 216 197 217L263 225 226 248 284 259 302 232 291 230 258 236 242 225 266 221Z" fill="url(#scan)" stroke="none"/>
+    <path d="M243 271Q253 254 269 256L287 261 274 268H247ZM240 280Q264 302 281 290L290 280Z" fill="#33105e"/>
+    <path d="M277 237 259 233 248 237Q243 226 256 227Z" fill="#33105e"/>
+    <path d="M44 247 108 208Q127 259 157 304L203 335 256 344 174 352 152 483H104L141 308Z" fill="url(#scan)" stroke="none"/>
+    <path d="M144 257Q160 328 244 335M142 269Q136 331 105 368M157 263Q152 224 175 232"/>
+    <ellipse cx="104" cy="201" rx="45" ry="66" stroke-width="4" transform="rotate(-11 104 201)"/>
+    <ellipse cx="104" cy="201" rx="32" ry="53" stroke-width="3" fill="url(#halftone)" transform="rotate(-11 104 201)"/>
+    <path d="M112 64 200 23 272 43 288 119 239 121Z" fill="url(#scan)" stroke="none"/>
+   </g>
+   <rect x="52" y="469" width="123" height="19" stroke-width="4"/>
+   <path d="M66 493v18m17-18v18m17-18v18m17-18v18m17-18v18m17-18v18" stroke-width="7"/>
+   <path d="M104 200Q196 155 108 71M104 202Q-8 230 72 353" stroke-width="4" fill="none"/>
+   <rect x="95" y="191" width="18" height="18" fill="#33105e"/>
+  </g>
+ </defs>
+ <use href="#singer" transform="translate(-2 -4)" fill="#55f9e1"/>
+ <use href="#singer" transform="translate(642 539) rotate(180)" fill="#ff799d"/>
+ <g fill="#33105e">
+  <path d="M311 248h8v8h-8zm14 0h8v8h-8zm-14 14h8v8h-8zm14 14h8v8h-8zm-14 14h8v8h-8z"/>
+  <path d="M209 420h15v15h-15zm24 0h15v15h-15zm24 0h15v15h-15zM371 99h15v15h-15zm24 0h15v15h-15zm24 0h15v15h-15z"/>
+ </g>
+</svg>

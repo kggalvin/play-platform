@@ -1,0 +1,45 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist"
+  },
+  "include": [
+    "src",
+    "test"
+  ],
+  "references": [
+    { "path": "../../games/semantic" },
+    { "path": "../../games/sherlock-hmmms" },
+    { "path": "../../games/chatbots" },
+    { "path": "../../games/over-your-shoulder" },
+    { "path": "../../packages/game-sdk" },
+    {
+      "path": "../../packages/contracts"
+    },
+    {
+      "path": "../../packages/game-runtime"
+    },
+    {
+      "path": "../../games/movement"
+    },
+    {
+      "path": "../../games/graphogram"
+    },
+    {
+      "path": "../../games/dunno"
+    },
+    {
+      "path": "../../games/charades"
+    },
+    {
+      "path": "../../games/improv"
+    },
+    {
+      "path": "../../games/mafia"
+    },
+    {
+      "path": "../../games/cold-read"
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+import { createStageClient } from '@play-platform/stage-games/client';
+export function create() { return createStageClient('Sherlock Hmmms', 'sherlock-hmmms', new URL('art.svg', import.meta.url).href); }

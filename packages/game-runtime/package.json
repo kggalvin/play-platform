@@ -1,0 +1,21 @@
+{
+  "name": "@play-platform/game-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@play-platform/contracts": "0.1.0",
+    "@play-platform/games-movement": "0.1.0"
+  }
+}

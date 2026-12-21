@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+ <defs>
+  <radialGradient id="g" cx=".23" cy=".12" r=".89">
+   <stop stop-color="#7affcb"/><stop offset=".38" stop-color="#235cff"/><stop offset=".8" stop-color="#0b33a8"/><stop offset="1" stop-color="#031624"/>
+  </radialGradient>
+  <pattern id="h" width="8" height="6" patternUnits="userSpaceOnUse"><path d="M0 1h8" stroke="#031624" stroke-width="1.8"/></pattern>
+  <clipPath id="orb"><circle cx="320" cy="210" r="175"/></clipPath>
+  <g id="sat"><path fill="#c3ffe6" d="M0-18 2-2 18 0 2 2 0 18-2 2-18 0-2-2Z"/></g>
+ </defs>
+ <g stroke="#7affcb" stroke-width="1.3" fill="none" transform="rotate(-22 320 210)">
+  <ellipse cx="320" cy="210" rx="320" ry="61"/>
+  <ellipse cx="320" cy="210" rx="305" ry="55"/>
+  <ellipse cx="320" cy="210" rx="295" ry="51"/>
+ </g>
+ <g transform="rotate(19 320 210)">
+  <circle cx="320" cy="210" r="175" fill="url(#g)"/>
+  <g clip-path="url(#orb)" fill="none">
+   <path d="M135 106q151 124 383-24M122 185q228 117 396-3M97 287q193 109 434 3" stroke="#418efd" stroke-width="23" opacity=".55"/>
+   <path d="M135 86q151 124 383-24M89 150q210 166 484-24M122 197q228 117 396-3M97 295q193 109 434 3" stroke="#7affcb" stroke-width="3" opacity=".6"/>
+   <ellipse cx="214" cy="208" rx="43" ry="20" transform="rotate(16 214 208)" fill="#1024a2"/>
+   <circle cx="320" cy="210" r="175" fill="url(#h)"/>
+  </g>
+ </g>
+ <g stroke="#7affcb" stroke-width="1.3" fill="none" transform="rotate(-22 320 210)">
+  <path d="M0 210a320 61 0 0 0 640 0M15 210a305 55 0 0 0 610 0M25 210a295 51 0 0 0 590 0"/>
+ </g>
+ <circle cx="555" cy="148" r="10" fill="#e2fd94"/>
+ <use href="#sat" x="147" y="60"/><use href="#sat" x="511" y="251"/><use href="#sat" x="76" y="216"/>
+</svg>
