@@ -1,0 +1,38 @@
+{
+  "manifestVersion": "0.1.0",
+  "id": "org.little-games.green-screen",
+  "version": "0.1.0",
+  "sdkRange": ">=0.1.0 <0.2.0",
+  "title": "Green Screen",
+  "description": "Share the original 90-set studio, wardrobe and props. Arrange the cast and dress session-video cutouts; full camera tracks remain shared by the platform.",
+  "client": {
+    "entrypoint": "./games/green-screen/client.js",
+    "integrity": "sha256-eed033ddb3e1273b76b169ff9ddbfba2aff33060ec6fff968fec1ed1909b23a1"
+  },
+  "server": {
+    "moduleId": "org.little-games.green-screen-runtime",
+    "version": "0.1.0"
+  },
+  "players": {
+    "min": 1,
+    "max": 5
+  },
+  "capabilities": {
+    "rendering": [
+      "dom",
+      "canvas2d"
+    ],
+    "transports": [
+      "authoritative-ws"
+    ],
+    "agentRoles": [
+      "player",
+      "observer"
+    ]
+  },
+  "tests": {
+    "gameplay": "green-screen",
+    "unit": "games/green-screen/dist/test/green-screen.test.js",
+    "players": 2
+  }
+}

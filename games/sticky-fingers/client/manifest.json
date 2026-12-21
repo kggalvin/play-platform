@@ -7,7 +7,7 @@
   "description": "Stretch and pluck shared strings with up to two hands per player. Drag or opt into camera tracking; sound starts only when enabled.",
   "client": {
     "entrypoint": "./games/sticky-fingers/client.js",
-    "integrity": "sha256-c7178b938713cfc64b18c3b002c190cbbf217db23d0d097befbc4c7324ec33d6"
+    "integrity": "sha256-d884c54ad5ad06de936f457e2b3fdb9bfca0fd5ad2c21ee2f4489a75035cb713"
   },
   "server": {
     "moduleId": "org.little-games.sticky-fingers-runtime",

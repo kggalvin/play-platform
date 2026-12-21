@@ -6,6 +6,13 @@ a fresh platform session launched from that game's homepage card. Tests do
 not depend on another game having run first. Media-dependent game cases opt
 into synthetic devices; the separate `media` test checks cross-game continuity.
 
+Every published game must declare its case. The selector below is the
+`tests.gameplay` value in the game's manifest, and registration rejects a game
+whose manifest does not name one; see
+[required tests](game-registration.md#required-tests) for what the case must
+cover. Adding a game means adding its selector to
+`scripts/native-gameplay.browser.mjs`, not only staging files.
+
 From the play-platform root, prepare the isolated stack once:
 
 ```sh

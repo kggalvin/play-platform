@@ -9,6 +9,7 @@
     "test"
   ],
   "references": [
+    { "path": "../../games/green-screen" },
     { "path": "../../games/marionettes" },
     { "path": "../../games/sticky-fingers" },
     { "path": "../../games/borrowed-voices" },

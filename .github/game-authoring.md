@@ -113,6 +113,24 @@ Do not run it against a standalone imported game directory. Do not recreate its
 filesystem by hand unless the script or advertised MCP tool is unavailable and
 the deviation is documented.
 
+### Generated and vendored assets
+
+Some browser assets are generated, not authored. `apps/browser-shell/public/tracking/`
+is rebuilt by `scripts/build-tracking.mjs` from the pinned
+`vendor/gamebrain/sherlock-hums/` sources on every `prebuild`, so edits made
+directly to those copies are silently reverted on the next build. `vendor/` is
+pinned to an upstream revision and must stay byte-identical. Platform
+corrections therefore live as patches in `build-tracking.mjs`, each of which
+asserts that its target text still exists so a vendor bump fails the build
+instead of quietly dropping the fix.
+
+When a browser keeps running old code after a deploy, suspect caching before
+re-reading the source. Game bundles under `/games/` and the tracking assets
+carry no content hash in their filenames, so they are served `no-cache` and
+revalidate by etag. Bump the `?v=` cache key in `build-tracking.mjs` when
+changing a tracking asset: an already-cached entry does not revalidate on its
+own, and a wrong cached content type will keep an ES module from executing.
+
 ## 4. Define authoritative game state and actions
 
 Implement server logic in `games/<name>/src/index.ts` as a `GameRuntime`.
@@ -220,10 +238,23 @@ Create `games/<name>/client/manifest.json`. It must declare:
 - manifest, game, server-module, and SDK versions;
 - a dotted, lowercase game ID;
 - the real player limits;
-- accurate rendering, transport, and agent-role capabilities;
+- accurate rendering, transport, and agent-role capabilities, drawn from the
+  closed vocabularies: `rendering` is `dom`/`canvas2d`/`webgl`, `agentRoles` is
+  `player`/`observer`/`dungeon-master`. A value the platform does not implement
+  fails registration instead of being advertised;
 - `authoritative-ws` transport;
 - one-line title and description limits required by publication;
+- a `tests` block naming this game's suites, which publication requires:
+  `gameplay` is the Playwright selector you register in
+  `scripts/native-gameplay.browser.mjs`, and `unit` is the compiled
+  authoritative suite path, for example
+  `{ "gameplay": "word-circle", "unit": "games/word-circle/dist/test/word-circle.test.js", "players": 2 }`;
 - the browser entrypoint and integrity hash.
+
+Check your manifest with
+`validateManifest(manifest, { requirePublication: true })`, which applies the
+card, test and capability gates together. `GET /api/games/conformance` reports
+the same result for every catalog entry once deployed.
 
 `npm run build:games` bundles the client and updates the manifest hash. Do not
 manually invent a hash or leave a placeholder. The homepage card is generated

@@ -4,6 +4,8 @@ dist/
 *.tsbuildinfo
 apps/browser-shell/public/library/
 apps/browser-shell/public/tracking/
+apps/browser-shell/public/green-screen/
+apps/browser-shell/public/original-games/
 
 # Third-party source, models, and standalone imports retained only on the
 # development host. They are not cleared for redistribution in this public repo.

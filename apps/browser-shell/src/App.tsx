@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import type { Envelope, Persona, PluginManifest } from '@play-platform/contracts';
-import { AuthoritativeActionBridge, LoopbackTransport, PluginHost, type GamePlugin } from '@play-platform/game-sdk';
+import { AuthoritativeActionBridge, LoopbackTransport, PluginHost, gameClientUrl, type GamePlugin } from '@play-platform/game-sdk';
 import { HomeScreen } from './HomeScreen.js';
+import { AgentChatPanel } from './AgentChatPanel.js';
 import { SessionMedia } from './SessionMedia.js';
 import { SessionGameMedia } from './game-media.js';
 import { LoginScreen } from './LoginScreen.js';
@@ -114,7 +115,7 @@ export function App(): JSX.Element {
     hostRef.current = host;
     host.addCleanup(offEvent);
 
-    const entrypoint = new URL(manifest.client.entrypoint, document.baseURI).href;
+    const entrypoint = gameClientUrl(manifest, document.baseURI);
     const mod = (await import(/* @vite-ignore */ entrypoint)) as { create?: () => GamePlugin } & GamePlugin;
     const plugin: GamePlugin = typeof mod.create === 'function' ? mod.create() : mod;
     await host.load(plugin, manifest);
@@ -371,6 +372,10 @@ export function App(): JSX.Element {
           <h3 style={styles.sideH}>Media</h3>
           <SessionMedia url={session.mediaUrl} token={session.mediaToken} participants={participants} gameMedia={gameMedia} />
           <p style={styles.muted}>Status: {statusLine || '—'}</p>
+          <AgentChatPanel
+            sessionId={clientRef.current?.sessionIdOf() ?? ''}
+            gameId={session.gameManifest.id}
+          />
         </aside>
         <section style={styles.gamePane}>
           <div ref={mountRef} style={styles.gameMount} data-testid="game-mount" />

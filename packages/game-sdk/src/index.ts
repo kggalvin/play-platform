@@ -28,6 +28,12 @@ import {
 
 export { SDK_VERSION } from './version.js';
 
+export function gameClientUrl(manifest: Pick<PluginManifest, 'client'>, baseUrl: string): string {
+  const url = new URL(manifest.client.entrypoint, baseUrl);
+  url.searchParams.set('v', manifest.client.integrity);
+  return url.href;
+}
+
 // ---------------------------------------------------------------------------
 // Manifest validation
 // ---------------------------------------------------------------------------

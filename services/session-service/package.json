@@ -27,6 +27,7 @@
     "@play-platform/games-borrowed-voices": "0.1.0",
     "@play-platform/games-marionettes": "0.1.0",
     "@play-platform/games-sticky-fingers": "0.1.0",
+    "@play-platform/games-green-screen": "0.1.0",
     "ws": "^8.18.0",
     "zod": "^3.24.1"
   },

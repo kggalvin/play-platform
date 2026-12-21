@@ -14,6 +14,11 @@ services:
     environment:
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?set in .env}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set in .env}
+      # ICE candidate address, taken from DNS rather than a STUN lookup (this
+      # host's default route is a VPN, so STUN reports an unreachable exit).
+      # LIVEKIT_NODE_IP overrides the lookup with a literal address.
+      LIVEKIT_ADVERTISE_HOST: ${LIVEKIT_ADVERTISE_HOST:-play-project.videohead.duckdns.org}
+      LIVEKIT_NODE_IP: ${LIVEKIT_NODE_IP:-}
     ports:
       # Signaling WebSocket (browsers + server SDKs connect here).
       - "${LIVEKIT_PUBLISH_PORT:-7880}:7880"

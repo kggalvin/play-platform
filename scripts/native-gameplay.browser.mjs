@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import test from 'node:test';
+import { once } from 'node:events';
+import { createGamePreview } from './serve-little-games.mjs';
 
 const cases = {
+  'green-screen': { game: 'org.little-games.green-screen', run: greenScreen },
+  'green-screen-ui': { game: 'org.little-games.green-screen', run: greenScreenUI },
   movement: { game: 'org.play.movement', run: movement },
   graphogram: { game: 'org.little-games.graphogram', run: graphogram },
   dunno: { game: 'org.little-games.dunno', run: dunno },
@@ -94,6 +98,130 @@ async function sessionInfo(page, session) {
   return response.json();
 }
 
+async function greenScreen({ host, guest, privateFrames, session }) {
+  const root = '[data-game="green-screen"]';
+  for (const page of [host, guest]) await page.locator(root).getByRole('button', { name: 'Join stage', exact: true }).click();
+  await guest.locator(`${root} #count`).filter({ hasText: '/ 2' }).waitFor();
+  assert.equal(await host.locator(`${root} button[data-place]`).count(), 90);
+  await host.locator(`${root} button[data-place="cafe"]`).click();
+  await guest.locator(`${root} #stage[data-place="cafe"]`).waitFor();
+  await host.locator(root).getByRole('button', { name: 'Props', exact: true }).click();
+  const prop = host.locator(`${root} button[data-wear]`).first();
+  const propId = await prop.getAttribute('data-wear');
+  await prop.click();
+  await host.locator(`${root} #look`).filter({ hasText: '1 on you' }).waitFor();
+  await host.locator(`${root} #pass`).click();
+  await guest.locator(`${root} #look`).filter({ hasText: '1 on you' }).waitFor();
+  assert.deepEqual(privateFrames.at(-1).people[1].items, [propId]);
+  assert.deepEqual(privateFrames.at(-1).people[0].items, []);
+  await host.locator(root).getByRole('button', { name: 'Spotlight', exact: true }).click();
+  await guest.waitForFunction(selector => {
+    const element = document.querySelector(selector);
+    return element?.shadowRoot?.querySelector('.actor')?.style.width === '63%';
+  }, root);
+  await guest.locator(root).getByRole('button', { name: 'Line up', exact: true }).click();
+  for (const page of [host, guest]) {
+    await page.locator('[data-media-connected="true"]').waitFor();
+    await page.getByRole('button', { name: 'Turn camera on', exact: true }).click();
+    await page.waitForFunction(selector => {
+      const shadow = document.querySelector(selector)?.shadowRoot;
+      return shadow && [...shadow.querySelectorAll('.actor canvas')].some(canvas => {
+        const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+        return pixels.some((value, index) => index % 4 === 3 && value > 0);
+      });
+    }, root, { timeout: 60000 });
+  }
+  await host.locator(root).getByRole('button', { name: 'Wardrobe', exact: true }).click();
+  await host.locator(`${root} button[data-wear]`).first().click();
+  await host.locator(`${root} .actor.mine .greenWear [data-wear]`).first().waitFor();
+  for (const [name, page] of [['desktop', host], ['mobile', guest]]) {
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    assert.ok(await page.locator(`${root} #stage`).evaluate(element => getComputedStyle(element).getPropertyValue('--set').includes('cafe')));
+    await page.screenshot({ path: `${artifacts}/green-screen-${name}.png`, fullPage: true });
+  }
+  const before = await sessionInfo(host, session);
+  await host.getByLabel('Switch game').selectOption('org.little-games.dunno');
+  await waitForGame(host, 'org.little-games.dunno'); await waitForGame(guest, 'org.little-games.dunno');
+  assert.equal(await host.locator(root).count(), 0);
+  assert.equal((await sessionInfo(host, session)).mediaRoomId, before.mediaRoomId);
+  for (const page of [host, guest]) await page.getByRole('button', { name: 'Turn camera off', exact: true }).click();
+  console.log('PASS Green Screen: original studio UI, 90 sets, props, wardrobe, cast layout, video cutouts, mobile and switch cleanup');
+}
+
+async function greenScreenUI({ host, guest }) {
+  const server = createGamePreview().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  let originalContext;
+  const reference = `http://127.0.0.1:${server.address().port}/vendor/gamebrain/playtest/green-screen.html`;
+  try {
+    originalContext = await host.context().browser().newContext();
+    const original = await originalContext.newPage();
+    await original.goto(reference);
+    await original.locator('button[data-place="cafe"]').waitFor();
+    const native = host.locator('[data-game="green-screen"]');
+    await native.getByRole('button', { name: 'Join stage', exact: true }).click();
+    await native.locator('#count').filter({ hasText: 'Solo' }).waitFor();
+    const inventory = async root => ({
+      ids: await root.locator('button[data-place]').evaluateAll(buttons => buttons.map(button => button.dataset.place)),
+      labels: await root.locator('button[data-place] span').allTextContents(),
+      images: await root.locator('button[data-place] img').evaluateAll(images => images.map(image => new URL(image.src).pathname.split('/').slice(-2).join('/'))),
+    });
+    assert.deepEqual(await inventory(native), await inventory(original.locator('body')), 'Original set IDs, labels and image assets are preserved');
+    for (const tab of ['Wardrobe', 'Props']) {
+      await original.getByRole('button', { name: tab, exact: true }).click();
+      await native.getByRole('button', { name: tab, exact: true }).click();
+      const illustrations = buttons => buttons.map(button => {
+        const figure = button.querySelector('figure').cloneNode(true);
+        for (const image of figure.querySelectorAll('image[href]')) {
+          const url = new URL(image.getAttribute('href'));
+          image.setAttribute('href', url.pathname.split('/playtest/')[1]);
+        }
+        return { id: button.dataset.wear, text: button.textContent, art: figure.innerHTML };
+      });
+      const originalItems = await original.locator('button[data-wear]').evaluateAll(illustrations);
+      const nativeItems = await native.locator('button[data-wear]').evaluateAll(illustrations);
+      assert.deepEqual(nativeItems, originalItems, `${tab} preserves the actual original illustrations`);
+    }
+    for (const root of [original, native]) {
+      await root.getByRole('button', { name: 'Sets', exact: true }).click();
+      await root.locator('button[data-place="cafe"]').click();
+    }
+    await native.locator('#stage[data-place="cafe"]').waitFor();
+    const style = element => {
+      const css = getComputedStyle(element);
+      return { background: css.backgroundColor, color: css.color, borderColor: css.borderColor, borderRadius: css.borderRadius, aspectRatio: css.aspectRatio };
+    };
+    for (const selector of ['#stage', '#tabs button[aria-pressed="true"]', 'button[data-place="cafe"] figure', '.arrange button[data-act="line"]']) {
+      assert.deepEqual(await native.locator(selector).evaluate(style), await original.locator(selector).evaluate(style), `Original visual treatment: ${selector}`);
+    }
+    const bodyStyle = await original.locator('body').evaluate(style);
+    const nativeStyle = await native.locator('.green-root').evaluate(style);
+    assert.equal(nativeStyle.background, bodyStyle.background);
+    assert.equal(nativeStyle.color, bodyStyle.color);
+    for (const [name, width, height] of [['desktop', 1440, 1000], ['mobile', 390, 844]]) {
+      await original.setViewportSize({ width, height });
+      await host.setViewportSize({ width, height });
+      for (const [label, page, root] of [['original', original, original.locator('body')], ['native', host, native]]) {
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${label} ${name} no overflow`);
+        const stage = await root.locator('#stage').boundingBox();
+        assert.ok(stage && stage.width > 200 && Math.abs(stage.width / stage.height - 16 / 9) < .02, `${label} ${name} 16:9 stage`);
+        const setLoaded = await root.locator('#stage').evaluate(async element => {
+          const css = getComputedStyle(element).getPropertyValue('--set');
+          const url = css.match(/url\(["']?(.*?)["']?\)/)?.[1];
+          const image = new Image(); image.src = url ?? ''; await image.decode(); return image.naturalWidth > 0;
+        });
+        assert.ok(setLoaded, `${label} ${name} set image rendered`);
+        await root.screenshot({ path: `${artifacts}/green-screen-ui-${name}-${label}.png` });
+      }
+    }
+    console.log('PASS Green Screen UI parity: original set and wardrobe assets, selected states, palette, stage ratio, paired desktop/mobile screenshots');
+  } finally {
+    await originalContext?.close();
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+
 async function handGame({ host, guest, privateFrames, session }, slug) {
   const puppets = slug === 'marionettes';
   const root = `[data-game="${slug}"]`;
@@ -117,10 +245,12 @@ async function handGame({ host, guest, privateFrames, session }, slug) {
   const canvas = host.locator(`${root} canvas`);
   const box = await canvas.boundingBox();
   assert.ok(box);
-  const yFraction = (puppets ? 200 : 300) / (puppets ? 1200 : 700);
-  await host.mouse.move(box.x + box.width * .124, box.y + box.height * yFraction);
+  const point = await canvas.evaluate(element => JSON.parse(element.dataset.points)[0][0]);
+  const xFraction = point[0] / 1000;
+  const yFraction = point[1] / (puppets ? 1200 : 1000);
+  await host.mouse.move(box.x + box.width * xFraction, box.y + box.height * yFraction);
   await host.mouse.down();
-  await host.mouse.move(box.x + box.width * .21, box.y + box.height * (yFraction + .04), { steps: 8 });
+  await host.mouse.move(box.x + box.width * (xFraction + .04), box.y + box.height * (yFraction + .04), { steps: 8 });
   await host.mouse.up();
   await guest.waitForFunction(selector => Number(document.querySelector(selector)?.dataset.revision) > 2, root);
   const moved = structuredClone(privateFrames.at(-1));
@@ -150,6 +280,20 @@ async function handGame({ host, guest, privateFrames, session }, slug) {
   }
   for (const [name, page] of [['desktop', host], ['mobile', guest]]) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    const design = await page.locator(root).evaluate(async element => {
+      await document.fonts.load('16px HandGameDM');
+      const canvas = element.querySelector('canvas');
+      const title = element.querySelector('.hand-title');
+      return { background: getComputedStyle(element).backgroundColor, title: getComputedStyle(title).color,
+        square: canvas.width === canvas.height, font: document.fonts.check('16px HandGameDM'),
+        layout: !!element.querySelector('.hand-layout'),
+        versioned: performance.getEntriesByType('resource').some(resource => resource.name.includes(`/games/${element.dataset.game}/client.js?v=`)) };
+    });
+    assert.equal(design.background, puppets ? 'rgb(255, 231, 64)' : 'rgb(25, 12, 64)');
+    if (!puppets) { assert.equal(design.title, 'rgb(228, 255, 67)'); assert.equal(design.square, true); }
+    assert.equal(design.font, true);
+    assert.equal(design.layout, true);
+    assert.equal(design.versioned, true, 'Built plugin imports must carry the manifest version hash');
     assert.ok(await page.locator(`${root} canvas`).evaluate(element => {
       const pixels = element.getContext('2d').getImageData(0, 0, element.width, element.height).data;
       let colored = 0;
@@ -205,8 +349,8 @@ async function dunno({ host, guest, privateFrames }) {
     await host.getByRole('button', { name: round === 1 ? 'Start quiz' : 'Next question', exact: true }).click();
     await host.getByText(`Question ${round} / 5`, { exact: true }).waitFor();
     await guest.getByText(`Question ${round} / 5`, { exact: true }).waitFor();
-    const prompt = await host.locator('[data-game="dunno"] h3').innerText();
-    assert.equal(await guest.locator('[data-game="dunno"] h3').innerText(), prompt);
+    const prompt = await host.locator('[data-game="dunno"] #prompt').innerText();
+    assert.equal(await guest.locator('[data-game="dunno"] #prompt').innerText(), prompt);
     const options = await host.locator('[data-choice]').allTextContents();
     assert.deepEqual(await guest.locator('[data-choice]').allTextContents(), options);
     await host.locator('[data-choice="0"]').click();
@@ -247,8 +391,8 @@ async function charades({ host, guest, privateFrames }) {
   }
   await guest.getByLabel('Your guess').fill('Fold a fitted sheet');
   await guest.getByRole('button', { name: 'Guess', exact: true }).click();
-  await host.getByText('Got it', { exact: true }).waitFor();
-  await guest.getByText('Got it', { exact: true }).waitFor();
+  await host.locator('[data-game="charades"] #notice').filter({ hasText: 'Got it' }).waitFor();
+  await guest.locator('[data-game="charades"] #notice').filter({ hasText: 'Got it' }).waitFor();
   assert.ok((await host.getByLabel('Charades scores').innerText()).includes('You | 1 points'));
   assert.ok((await guest.getByLabel('Charades scores').innerText()).includes('You | 1 points'));
   await host.getByRole('button', { name: 'Draw prompt', exact: true }).click();
@@ -256,14 +400,14 @@ async function charades({ host, guest, privateFrames }) {
   await host.getByLabel('Your guess').fill('Close enough');
   await host.getByRole('button', { name: 'Guess', exact: true }).click();
   await guest.getByRole('button', { name: 'Award point', exact: true }).click();
-  await host.getByText('Got it', { exact: true }).waitFor();
+  await host.locator('[data-game="charades"] #notice').filter({ hasText: 'Got it' }).waitFor();
   assert.ok((await host.getByLabel('Charades scores').innerText()).includes('You | 2 points'));
   await host.getByRole('button', { name: 'Draw prompt', exact: true }).click();
   await host.getByRole('button', { name: 'Pass', exact: true }).click();
   await guest.getByText('Passed', { exact: true }).waitFor();
   for (const [name, page] of [['desktop', host], ['mobile', guest]]) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${name} overflow`);
-    assert.ok(await page.locator('[data-game="charades"] img').evaluate(image => image.complete && image.naturalWidth > 0));
+    assert.ok(await page.locator('[data-game="charades"] figure').first().evaluate(element => getComputedStyle(element).backgroundImage.includes('charades.svg')));
     await page.screenshot({ path: `${artifacts}/charades-${name}.png`, fullPage: true });
   }
   console.log('PASS Charades: private wire snapshots, guessing, awards, rotation, pass, mobile');

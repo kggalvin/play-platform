@@ -208,23 +208,6 @@
 - **Networking:** Shared coordinates, calibrated screen topology.
 - **MVP:** Manual left-to-right device arrangement and object handoff.
 
-## Cross-game platform requirements
-
-### Plugin manifest
-Each plugin declares: `id`, `name`, `version`, `apiVersion`, `entry`, `minPlayers`, `maxPlayers`, `networkMode`, `requiredCapabilities`, and optional `category` and `thumbnail`.
-
-### Lifecycle
-`mount(context)`, `start()`, `pause()`, `resume()`, `destroy()`; platform passes lobby/player/network interfaces and receives `finishGame(results)`.
-
-### Network API
-- `getPlayers()` and local player identity.
-- `send(event, payload, { reliable, targetPlayerId })`.
-- `on(event, handler)` returning an unsubscribe function.
-- Player join/leave, host change, connection status and reconnect events.
-- Optional authoritative state snapshots and shared state primitives.
-
-### Lobby flow
-Create lobby -> share invite -> players join -> choose compatible game -> ready -> load plugin -> play -> report results -> return to same lobby -> choose another game.
 
 ### Safety and robustness
 Validate messages and permissions, rate-limit events, use short-lived TURN credentials, handle host departure, and clean up plugin resources. Treat camera/mic/motion as optional permissions; avoid uploading raw media unnecessarily.

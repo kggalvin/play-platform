@@ -1,5 +1,6 @@
 import type { Persona, PluginManifest } from '@play-platform/contracts';
 import { PersonaAvatar } from './PersonaAvatar.js';
+import { helpFor, type GameHelp } from './game-help.js';
 
 interface HomeScreenProps {
   persona: Persona | null;
@@ -18,6 +19,38 @@ function titleFor(manifest: PluginManifest): string {
 function descriptionFor(manifest: PluginManifest): string {
   if (manifest.description) return manifest.description;
   return `${manifest.players.max} players · ${manifest.capabilities.rendering.join(', ')} rendering.`;
+}
+
+/** Collapsible how-to-play guide under a game card. */
+function GameHelpDisclosure({ help }: { help: GameHelp | undefined }): JSX.Element | null {
+  if (!help) return null;
+  return (
+    <details style={styles.helpBox}>
+      <summary style={styles.helpSummary}>How to play</summary>
+      <div style={styles.helpBody}>
+        <p style={styles.helpGoal}>{help.goal}</p>
+        <ol style={styles.helpList}>
+          {help.steps.map((step, i) => <li key={i}>{step}</li>)}
+        </ol>
+        {help.controls && help.controls.length > 0 && (
+          <>
+            <p style={styles.helpLabel}>Controls</p>
+            <ul style={styles.helpList}>
+              {help.controls.map((c, i) => <li key={i}>{c}</li>)}
+            </ul>
+          </>
+        )}
+        {help.tips && help.tips.length > 0 && (
+          <>
+            <p style={styles.helpLabel}>Good to know</p>
+            <ul style={styles.helpList}>
+              {help.tips.map((t, i) => <li key={i}>{t}</li>)}
+            </ul>
+          </>
+        )}
+      </div>
+    </details>
+  );
 }
 
 /**
@@ -47,13 +80,16 @@ export function HomeScreen({ persona, games, error, onPick, onChangeIdentity }: 
         <div style={styles.grid}>
           {games.length === 0 && <p style={styles.muted}>Loading games…</p>}
           {games.map((g) => (
-            <button key={g.id} data-game-card={g.id} type="button" style={styles.gameCard} onClick={() => onPick(g.id)} title={`Start a session in ${titleFor(g)}`}>
-              <span style={styles.gameTitle}>{titleFor(g)}</span>
-              <span style={styles.gameDesc}>{descriptionFor(g)}</span>
-              <span style={styles.gameMeta}>
-                {g.players.min}-{g.players.max} players · v{g.version}
-              </span>
-            </button>
+            <div key={g.id} style={styles.gameCardWrap}>
+              <button data-game-card={g.id} type="button" style={styles.gameCard} onClick={() => onPick(g.id)} title={`Start a session in ${titleFor(g)}`}>
+                <span style={styles.gameTitle}>{titleFor(g)}</span>
+                <span style={styles.gameDesc}>{descriptionFor(g)}</span>
+                <span style={styles.gameMeta}>
+                  {g.players.min}-{g.players.max} players · v{g.version}
+                </span>
+              </button>
+              <GameHelpDisclosure help={helpFor(g.id)} />
+            </div>
           ))}
         </div>
 
@@ -84,5 +120,18 @@ const styles: Record<string, React.CSSProperties> = {
   gameTitle: { fontSize: 16, fontWeight: 600 },
   gameDesc: { fontSize: 13, color: 'var(--muted)', lineHeight: 1.4 },
   gameMeta: { fontSize: 12, color: 'var(--muted)' },
+  gameCardWrap: { display: 'flex', flexDirection: 'column', gap: 0 },
+  helpBox: {
+    border: '1px solid var(--line)', borderRadius: '0 0 8px 8px', marginTop: -8,
+    background: 'var(--panel)', fontSize: 13,
+  },
+  helpSummary: {
+    cursor: 'pointer', padding: '6px 16px', color: 'var(--muted)', fontSize: 12,
+    userSelect: 'none',
+  },
+  helpBody: { padding: '0 16px 12px', display: 'flex', flexDirection: 'column', gap: 6 },
+  helpGoal: { margin: 0, fontSize: 13, lineHeight: 1.4 },
+  helpLabel: { margin: '4px 0 0', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--muted)' },
+  helpList: { margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.45 },
   error: { color: '#f87171', margin: 0, fontSize: 14 },
 };

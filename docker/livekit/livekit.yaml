@@ -7,7 +7,10 @@ rtc:
   # Restrict the relay range to what compose publishes; tighten for prod.
   port_range_start: 47100
   port_range_end: 47200
-  use_external_ip: true
+  # Do NOT discover the advertised address by STUN. This host's default route
+  # is a VPN, so STUN reports the tunnel exit, which no client can reach.
+  # The entrypoint passes --node-ip, resolved from LIVEKIT_ADVERTISE_HOST.
+  use_external_ip: false
 # Single-node dev: no redis, no distributed config needed.
 logging:
   level: info

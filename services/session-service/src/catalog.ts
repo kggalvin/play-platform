@@ -3,7 +3,7 @@
  * listed here cannot be started. The catalog pairs the browser manifest with
  * the server runtime module used by the game runtime.
  */
-import { MANIFEST_VERSION, SDK_RANGE_V01, validateGameCard, type GameRuntime, type PluginManifest, type PublishedGameManifest } from '@play-platform/contracts';
+import { MANIFEST_VERSION, SDK_RANGE_V01, validateGameCard, type GameRuntime, type GameTestsDeclaration, type PluginManifest, type PublishedGameManifest } from '@play-platform/contracts';
 import { movementRuntime } from '@play-platform/games-movement';
 import { graphogramRuntime, GRAPHOGRAM_MODULE_ID } from '@play-platform/games-graphogram';
 import { dunnoRuntime, DUNNO_MODULE_ID } from '@play-platform/games-dunno';
@@ -19,6 +19,7 @@ import { runtime as pirateRuntime } from '@play-platform/games-pirate-choir';
 import { runtime as borrowedRuntime } from '@play-platform/games-borrowed-voices';
 import { runtime as marionettesRuntime } from '@play-platform/games-marionettes';
 import { runtime as stickyRuntime } from '@play-platform/games-sticky-fingers';
+import { runtime as greenRuntime } from '@play-platform/games-green-screen';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -32,6 +33,26 @@ export interface CatalogEntry {
   /** URL path the browser shell imports for this game's client bundle. */
   clientEntrypoint: string;
   runtime: GameRuntime<unknown>;
+}
+
+/**
+ * Declared test suites (ADR-009). Publication requires every game to name the
+ * suites that gate its releases, so the acceptance gate is readable from the
+ * catalog instead of being tribal knowledge.
+ *
+ * `gameplay` is the selector registered in scripts/native-gameplay.browser.mjs
+ * and run with `npm run test:gameplay -- <selector>`; every native case drives
+ * a host and a guest context, hence two players. `unit` is the compiled
+ * authoritative runtime suite. Games built on the shared stage runtime point at
+ * that package's suite, because that is where their rules are actually covered.
+ *
+ * Declarations here must stay true: `npm run test:declared-suites` fails when a
+ * selector or compiled suite named below does not exist.
+ */
+const STAGE_RUNTIME_SUITE = 'packages/stage-games/dist/test/stage.test.js';
+
+function gameTests(slug: string, unit = `games/${slug}/dist/test/${slug}.test.js`): GameTestsDeclaration {
+  return { gameplay: slug, unit, players: 2 };
 }
 
 export const movementManifest: PluginManifest = {
@@ -49,9 +70,12 @@ export const movementManifest: PluginManifest = {
   players: { min: 1, max: 8 },
   capabilities: {
     rendering: ['canvas2d'],
-    transports: ['authoritative-ws', 'p2p-webrtc-demo'],
+    // authoritative-ws only: the platform implements no client-authority
+    // transport, so advertising one misdeclares the game (ADR-009).
+    transports: ['authoritative-ws'],
     agentRoles: ['player', 'observer'],
   },
+  tests: gameTests('movement'),
 };
 
 export const secondGameManifest: PluginManifest = {
@@ -62,6 +86,9 @@ export const secondGameManifest: PluginManifest = {
   description: 'The same arena with a different runtime revision, used for game-switch testing.',
   client: clientManifest('movement'),
   server: { moduleId: 'org.play.movement-runtime', version: '0.1.1' },
+  // Shares the movement runtime and its suites; its own homepage entry is
+  // covered by test:game-cards.
+  tests: gameTests('movement'),
 };
 
 export const graphogramManifest: PluginManifest = {
@@ -75,6 +102,7 @@ export const graphogramManifest: PluginManifest = {
   server: { moduleId: GRAPHOGRAM_MODULE_ID, version: '0.1.0' },
   players: { min: 1, max: 8 },
   capabilities: { rendering: ['canvas2d'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] },
+  tests: gameTests('graphogram'),
 };
 
 export class GameCatalog {
@@ -91,19 +119,27 @@ export class GameCatalog {
 
   static default(): GameCatalog {
     return new GameCatalog([
+      { manifest: { manifestVersion: MANIFEST_VERSION, id: 'org.little-games.green-screen', version: '0.1.0', sdkRange: SDK_RANGE_V01,
+        title: 'Green Screen', description: 'Share the original 90-set studio, wardrobe and props. Arrange the cast and dress session-video cutouts; full camera tracks remain shared by the platform.',
+        client: clientManifest('green-screen'), server: { moduleId: 'org.little-games.green-screen-runtime', version: '0.1.0' },
+        players: { min: 1, max: 5 }, capabilities: { rendering: ['dom', 'canvas2d'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] },
+        tests: { gameplay: 'green-screen', unit: 'games/green-screen/dist/test/green-screen.test.js', players: 2 } },
+        clientEntrypoint: '/games/green-screen/client.js', runtime: greenRuntime },
       ...([
         ['marionettes', 'Marionettes', 'Pull five strings per hand to animate a shared puppet cast. Drag or opt into hand tracking from the session camera.', 2, marionettesRuntime],
         ['sticky-fingers', 'Sticky Fingers', 'Stretch and pluck shared strings with up to two hands per player. Drag or opt into camera tracking; sound starts only when enabled.', 8, stickyRuntime],
       ] as const).map(([slug, title, description, max, runtime]): CatalogEntry => ({
         manifest: { manifestVersion: MANIFEST_VERSION, id: `org.little-games.${slug}`, version: '0.1.0', sdkRange: SDK_RANGE_V01,
           title, description, client: clientManifest(slug), server: { moduleId: `org.little-games.${slug}-runtime`, version: '0.1.0' },
-          players: { min: 1, max }, capabilities: { rendering: ['canvas2d'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] } },
+          players: { min: 1, max }, capabilities: { rendering: ['canvas2d'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] },
+          tests: gameTests(slug) },
         clientEntrypoint: `/games/${slug}/client.js`, runtime,
       })),
       { manifest: { manifestVersion: MANIFEST_VERSION, id: 'org.little-games.semantic', version: '0.1.0', sdkRange: SDK_RANGE_V01,
         title: 'Semantic Systems', description: 'Shared text, color and sound cues with local interpretation, author refinements, Hold and Blackout. No AI analysis yet.',
         client: clientManifest('semantic'), server: { moduleId: SEMANTIC_MODULE_ID, version: '0.1.0' },
-        players: { min: 1, max: 5 }, capabilities: { rendering: ['canvas2d'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] } },
+        players: { min: 1, max: 5 }, capabilities: { rendering: ['canvas2d'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] },
+        tests: gameTests('semantic') },
         clientEntrypoint: '/games/semantic/client.js', runtime: semanticRuntime },
       ...([
         ['borrowed-voices', 'Borrowed Voices', 'Opt-in local voice effects, rotating mixer control, a rule-driven conductor and a shared four-part score.', borrowedRuntime],
@@ -114,7 +150,10 @@ export class GameCatalog {
       ] as const).map(([slug, title, description, runtime]): CatalogEntry => ({
         manifest: { manifestVersion: MANIFEST_VERSION, id: `org.little-games.${slug}`, version: '0.1.0', sdkRange: SDK_RANGE_V01,
           title, description, client: clientManifest(slug), server: { moduleId: `org.little-games.${slug}-runtime`, version: '0.1.0' },
-          players: { min: 1, max: 8 }, capabilities: { rendering: ['dom'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] } },
+          players: { min: 1, max: 8 }, capabilities: { rendering: ['dom'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] },
+          // Rules live in the shared stage runtime, so that package's suite is
+          // this game's authoritative unit coverage.
+          tests: gameTests(slug, STAGE_RUNTIME_SUITE) },
         clientEntrypoint: `/games/${slug}/client.js`, runtime,
       })),
       { manifest: movementManifest, clientEntrypoint: '/games/movement/client.js', runtime: movementRuntime },
@@ -127,6 +166,7 @@ export class GameCatalog {
         client: clientManifest('dunno'), server: { moduleId: DUNNO_MODULE_ID, version: '0.1.0' },
         players: { min: 1, max: 5 },
         capabilities: { rendering: ['dom'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] },
+        tests: gameTests('dunno'),
       }, clientEntrypoint: '/games/dunno/client.js', runtime: dunnoRuntime },
       { manifest: {
         manifestVersion: MANIFEST_VERSION, id: 'org.little-games.charades', version: '0.1.0', sdkRange: SDK_RANGE_V01,
@@ -134,6 +174,7 @@ export class GameCatalog {
         client: clientManifest('charades'), server: { moduleId: CHARADES_MODULE_ID, version: '0.1.0' },
         players: { min: 1, max: 5 },
         capabilities: { rendering: ['dom'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] },
+        tests: gameTests('charades'),
       }, clientEntrypoint: '/games/charades/client.js', runtime: charadesRuntime },
       { manifest: {
         manifestVersion: MANIFEST_VERSION, id: 'org.little-games.improv', version: '0.1.0', sdkRange: SDK_RANGE_V01,
@@ -141,6 +182,7 @@ export class GameCatalog {
         client: clientManifest('improv'), server: { moduleId: IMPROV_MODULE_ID, version: '0.1.0' },
         players: { min: 1, max: 5 },
         capabilities: { rendering: ['dom'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] },
+        tests: gameTests('improv'),
       }, clientEntrypoint: '/games/improv/client.js', runtime: improvRuntime },
       { manifest: {
         manifestVersion: MANIFEST_VERSION, id: 'org.little-games.mafia', version: '0.1.0', sdkRange: SDK_RANGE_V01,
@@ -148,12 +190,14 @@ export class GameCatalog {
         client: clientManifest('mafia'), server: { moduleId: MAFIA_MODULE_ID, version: '0.1.0' },
         players: { min: 1, max: 5 },
         capabilities: { rendering: ['dom'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] },
+        tests: gameTests('mafia'),
       }, clientEntrypoint: '/games/mafia/client.js', runtime: mafiaRuntime },
       { manifest: {
         manifestVersion: MANIFEST_VERSION, id: 'org.little-games.cold-read', version: '0.1.0', sdkRange: SDK_RANGE_V01,
         title: 'Cold Read', description: 'Shared reading desk: 15 scripts, cast rotation, director cues, branching lines and retakes. Session camera and voice.',
         client: clientManifest('cold-read'), server: { moduleId: COLD_READ_MODULE_ID, version: '0.1.0' },
         players: { min: 1, max: 8 }, capabilities: { rendering: ['dom'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] },
+        tests: gameTests('cold-read'),
       }, clientEntrypoint: '/games/cold-read/client.js', runtime: coldReadRuntime },
     ]);
   }

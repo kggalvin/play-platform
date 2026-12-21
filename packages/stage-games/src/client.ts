@@ -4,12 +4,24 @@ import * as renderer from './board.mjs';
 import { Choir } from './choir.js';
 import { JamMix } from './borrowed.js';
 
-const board = renderer as unknown as { board(frame: Record<string, unknown>, stage: boolean): string };
+const board = renderer as unknown as {
+  board(frame: Record<string, unknown>, stage: boolean): string;
+  help(format?: string, nest?: boolean): string;
+};
+// Slug -> engine format, matching each game's createStageRuntime() call.
+const SLUG_FORMAT: Record<string, string> = {
+  'borrowed-voices': 'jam',
+  chatbots: 'show',
+  'over-your-shoulder': 'shoulder',
+  'pirate-choir': 'radio',
+  'sherlock-hmmms': 'murder',
+};
 export function createStageClient(title: string, slug: string, artwork: string): GamePlugin {
   let context: GameContext | undefined, root: HTMLElement | undefined;
   let state: StageView | undefined, unsubscribe: (() => void) | undefined;
   let active = false, pending = false;
   let message = '', draft = '';
+  let helpOpen = false;
   let sound = false;
   let audioBusy = false;
   let lastCue = '';
@@ -68,7 +80,21 @@ export function createStageClient(title: string, slug: string, artwork: string):
     style.textContent = `[data-stage-game] .line{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}[data-stage-game] button{white-space:normal;max-width:100%;overflow-wrap:anywhere}[data-stage-game] .candidate{display:inline-flex;flex-direction:column;margin:4px;padding:12px;gap:6px}[data-stage-game] .suspects{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}[data-stage-game] .stageProp{width:44px;height:44px}[data-stage-game] input{max-width:100%;box-sizing:border-box}[data-stage-game] .mono{font-size:13px;color:var(--muted);margin:8px 0}`;
     const header = document.createElement('header'); header.style.cssText = 'display:flex;gap:16px;align-items:center';
     const image = document.createElement('img'); image.src = artwork; image.alt = ''; image.width = image.height = 80;
-    const heading = document.createElement('h2'); heading.textContent = title; header.append(image, heading); root.append(style, header);
+    const heading = document.createElement('h2'); heading.textContent = title; header.append(image, heading);
+    const helpToggle = document.createElement('button'); helpToggle.textContent = helpOpen ? 'Hide help' : 'How to play';
+    helpToggle.style.marginLeft = 'auto'; helpToggle.setAttribute('aria-expanded', String(helpOpen));
+    helpToggle.onclick = () => { helpOpen = !helpOpen; render(); };
+    header.append(helpToggle); root.append(style, header);
+    if (helpOpen) {
+      const helpPanel = document.createElement('div');
+      helpPanel.dataset.stageHelp = '';
+      helpPanel.style.cssText = 'border:1px solid var(--line);border-radius:8px;padding:10px 14px;font-size:14px;line-height:1.45';
+      // Per-format instructions from the engine; the frame format wins once a
+      // show is running (it can differ from the slug default, e.g. murder sets).
+      const format = typeof state.frame?.format === 'string' ? state.frame.format : SLUG_FORMAT[slug];
+      helpPanel.innerHTML = board.help(format);
+      root.append(helpPanel);
+    }
     if (slug === 'borrowed-voices') {
       const toggle = document.createElement('button'); toggle.textContent = mix ? 'Disable mix' : 'Enable mix'; toggle.disabled = !active || audioBusy || !state.frame?.show;
       toggle.onclick = () => {

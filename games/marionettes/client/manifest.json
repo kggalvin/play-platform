@@ -7,7 +7,7 @@
   "description": "Pull five strings per hand to animate a shared puppet cast. Drag or opt into hand tracking from the session camera.",
   "client": {
     "entrypoint": "./games/marionettes/client.js",
-    "integrity": "sha256-a70e661aed99ac7f30c89ef08e7230c16917a4bf56b1c5ebd930926d89a60da2"
+    "integrity": "sha256-e9278d060341883b0c3005d4c722b9519b87b547183e9a35f91f5f69104429d4"
   },
   "server": {
     "moduleId": "org.little-games.marionettes-runtime",

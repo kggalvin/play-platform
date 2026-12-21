@@ -195,6 +195,55 @@ token typed into the page; the token is kept in `sessionStorage` only, never
 in a URL or log. The page is `noindex`, never cached, and disabled server-side
 (503) until a credential is configured.
 
+## How-to-play guides
+
+Every catalog game has a how-to-play guide in the interface. The home screen
+shows a "How to play" disclosure under each game card (content in
+`apps/browser-shell/src/game-help.ts`, keyed by game id; keep entries in sync
+when a game's rules change). Stage games and hand games additionally expose
+the guide inside a session: the stage client renders the engine's per-format
+instructions via a "How to play" toggle, and the hand-games client renders a
+built-in disclosure. Games without a guide entry fall back to manifest copy
+only.
+
+## Agent surfaces
+
+Agents reach the platform through the gateway at `/mcp` (MCP Streamable HTTP)
+and `/v1` (OpenAI-compatible). Both use the same bearer token, the same scope
+checks and the same tool implementations, so neither can exceed the other.
+
+| Scope source | Capabilities |
+| --- | --- |
+| `GATEWAY_API_TOKEN` | Play: read the session and catalog, read state, submit actions, message participants, propose events, request a switch |
+| `GAME_REGISTRATION_TOKEN` | The above plus authoring (`play_admin_create_game`, `play_admin_register_game`, `play_admin_reload_catalog`), administration (`play_admin_list_sessions`, `play_admin_session_status`, `play_admin_kick_participant`) and dungeon-mastering (`play_dm_broadcast`, `play_dm_set_phase`) |
+
+Creating, playing and dungeon-mastering a game are therefore all tool calls:
+
+- Create: `play_admin_get_requirements`, then `play_admin_create_game` with a
+  directory and card copy, then `play_admin_register_game` to publish it.
+- Play: `play_session_join` with an invite token opens a real participant
+  WebSocket, so `play_game_submit_action` takes the same validated path as a
+  browser, and `play_game_get_state` returns what the session broadcast.
+- Administer and dungeon-master: list and inspect sessions, remove a
+  participant, narrate with `play_dm_broadcast`, and announce beats with
+  `play_dm_set_phase`.
+
+The `/v1` surface advertises only the tools the caller's scopes allow, executes
+platform tool calls itself, and returns an `play_platform.tools_executed`
+summary alongside the completion. Tools it does not own are returned
+unexecuted for the client to run. Streaming is refused rather than silently
+downgraded, and the tool loop is bounded.
+
+```sh
+curl -X POST https://play-project.videohead.duckdns.org/v1/chat/completions \
+  -H "authorization: Bearer $GATEWAY_API_TOKEN" -H 'content-type: application/json' \
+  -d '{"messages":[{"role":"user","content":"Which games are on this platform?"}]}'
+```
+
+Set `LITELLM_CHAT_API_KEY` to enable `/v1`; without it those routes answer
+`503`. `SESSION_SERVICE_URL` enables the live bridge; without it session-bound
+and admin tools are denied rather than faked.
+
 ## Credentials and deployment
 
 Configure `GAME_REGISTRATION_TOKEN_FILE` to a read-only secret file, preferably
