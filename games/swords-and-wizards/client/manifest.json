@@ -1,0 +1,38 @@
+{
+  "manifestVersion": "0.1.0",
+  "id": "org.play.swords-and-wizards",
+  "version": "0.1.0",
+  "sdkRange": ">=0.1.0 <0.2.0",
+  "title": "Swords & Wizards",
+  "description": "A torch-lit 3D dungeon delve. Choose swords or wizards, then out-roll a rule-driven monster band — d20 attacks vs armor class, server-validated.",
+  "client": {
+    "entrypoint": "./client.js",
+    "integrity": "sha256-ee87b3e3d016330cf34bc487ea9d59953fca8f7f9d5600a4babdf4cb0e09fe34"
+  },
+  "server": {
+    "moduleId": "org.play.swords-and-wizards-runtime",
+    "version": "0.1.0"
+  },
+  "players": {
+    "min": 1,
+    "max": 4
+  },
+  "capabilities": {
+    "rendering": [
+      "webgl"
+    ],
+    "transports": [
+      "authoritative-ws"
+    ],
+    "agentRoles": [
+      "player",
+      "observer",
+      "dungeon-master"
+    ]
+  },
+  "tests": {
+    "gameplay": "swords-and-wizards",
+    "unit": "games/swords-and-wizards/dist/test/game.test.js",
+    "players": 2
+  }
+}

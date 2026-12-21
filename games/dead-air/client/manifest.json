@@ -1,0 +1,37 @@
+{
+  "manifestVersion": "0.1.0",
+  "id": "org.little-games.dead-air",
+  "version": "0.1.0",
+  "sdkRange": ">=0.1.0 <0.2.0",
+  "title": "Dead Air",
+  "description": "Stop a hidden clock as close as possible to the announced time.",
+  "client": {
+    "entrypoint": "./client.js",
+    "integrity": "sha256-19fcf6c473983fe00aff3051a12d23a4aa645f7545c102e6b7aca6fbd272630c"
+  },
+  "server": {
+    "moduleId": "org.little-games.dead-air-runtime",
+    "version": "0.1.0"
+  },
+  "players": {
+    "min": 1,
+    "max": 8
+  },
+  "capabilities": {
+    "rendering": [
+      "canvas2d"
+    ],
+    "transports": [
+      "authoritative-ws"
+    ],
+    "agentRoles": [
+      "player",
+      "observer"
+    ]
+  },
+  "tests": {
+    "gameplay": "dead-air",
+    "unit": "games/dead-air/dist/test/game.test.js",
+    "players": 2
+  }
+}

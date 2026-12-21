@@ -1,0 +1,37 @@
+{
+  "manifestVersion": "0.1.0",
+  "id": "org.little-games.slip-index",
+  "version": "0.1.0",
+  "sdkRange": ">=0.1.0 <0.2.0",
+  "title": "Slip Index",
+  "description": "Print at the instant your moving notch crosses the red stripe.",
+  "client": {
+    "entrypoint": "./client.js",
+    "integrity": "sha256-ea1e1f55297499d3c1aca56e2bf099279afda0ff94e3e710f4ba7e40e6067962"
+  },
+  "server": {
+    "moduleId": "org.little-games.slip-index-runtime",
+    "version": "0.1.0"
+  },
+  "players": {
+    "min": 1,
+    "max": 8
+  },
+  "capabilities": {
+    "rendering": [
+      "canvas2d"
+    ],
+    "transports": [
+      "authoritative-ws"
+    ],
+    "agentRoles": [
+      "player",
+      "observer"
+    ]
+  },
+  "tests": {
+    "gameplay": "slip-index",
+    "unit": "games/slip-index/dist/test/game.test.js",
+    "players": 2
+  }
+}

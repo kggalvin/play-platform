@@ -4,8 +4,12 @@ import { mkdir } from 'node:fs/promises';
 import test from 'node:test';
 import { once } from 'node:events';
 import { createGamePreview } from './serve-little-games.mjs';
+import { games as deckGames } from '../packages/deck-games/src/runtime.mjs';
 
 const cases = {
+  ...Object.fromEntries(deckGames.map(game => [game.id, {
+    game: `org.little-games.${game.id}`, run: fixture => deckGame(fixture, game),
+  }])),
   'green-screen': { game: 'org.little-games.green-screen', run: greenScreen },
   'green-screen-ui': { game: 'org.little-games.green-screen', run: greenScreenUI },
   movement: { game: 'org.play.movement', run: movement },
@@ -24,6 +28,10 @@ const cases = {
   'borrowed-voices': { game: 'org.little-games.borrowed-voices', run: borrowed },
   marionettes: { game: 'org.little-games.marionettes', run: fixture => handGame(fixture, 'marionettes') },
   'sticky-fingers': { game: 'org.little-games.sticky-fingers', run: fixture => handGame(fixture, 'sticky-fingers') },
+  'swords-and-wizards': { game: 'org.play.swords-and-wizards', run: swordsWizards },
+  'gravity-pong': { game: 'org.play.gravity-pong', run: gravityPong },
+  'quantum-maze': { game: 'org.play.quantum-maze', run: quantumMaze },
+  'tiny-planet': { game: 'org.play.tiny-planet', run: tinyPlanet },
   media: { game: 'org.little-games.dunno', run: media },
 };
 const args = process.argv.slice(2);
@@ -60,6 +68,9 @@ async function createSession(browser, gameId) {
   const errors = [];
   const privateFrames = [];
   for (const [page, name] of [[host, 'Host Tester'], [guest, 'Guest Tester']]) {
+    if (process.env.PLAY_PLATFORM_LOCAL_NETWORK === '1') {
+      await page.context().grantPermissions(['local-network-access'], { origin: new URL(base).origin });
+    }
     page.on('pageerror', error => errors.push(`${name}: ${error.message}`));
     await page.goto(`${base}/`);
     await page.getByLabel('Display name', { exact: true }).fill(name);
@@ -96,6 +107,62 @@ async function sessionInfo(page, session) {
   const response = await page.request.get(`${base}/api/session/${session.sessionId}`);
   assert.equal(response.status(), 200);
   return response.json();
+}
+
+async function deckGame({ host, guest, session, privateFrames }, game) {
+  const root = `[data-game="${game.id}"]`;
+  for (const page of [host, guest]) await page.locator(root).getByRole('button', { name: 'Join table', exact: true }).click();
+  for (const page of [host, guest]) await page.locator(`${root}[data-seats="2"]`).waitFor();
+  await host.locator(root).getByRole('button', { name: 'Start round', exact: true }).click();
+  for (const page of [host, guest]) await page.locator(`${root}[data-phase="playing"]`).waitFor();
+  const canvas = guest.locator(root).locator('canvas');
+  await canvas.focus(); await canvas.press('ArrowRight'); await canvas.press('Space');
+  if (game.buttons.length) await guest.locator(root).getByRole('button', { name: game.buttons[0], exact: true }).click();
+  await guest.waitForFunction(selector => Number(document.querySelector(selector)?.dataset.tick) >= 10, root);
+  const latest = privateFrames.at(-1);
+  assert.equal(latest.players.length, 2);
+  assert.equal(latest.me, 1);
+  assert.ok(latest.tick >= 10 && latest.state, 'Guest receives authoritative per-player frames');
+  if (!game.view) assert.equal(latest.players[1].x, .55, 'Guest keyboard input is accepted by the authoritative runtime');
+  if (game.id === 'velvet-rope') assert.deepEqual(latest.state.choice, [-1, 0], 'Guest sees its own ballot but not the host ballot');
+  assert.ok(!('board' in latest) && !('random' in latest), 'Server checkpoint stays off the wire');
+  if (game.id === 'borrowed-eyes') assert.ok(latest.state.goal, 'Navigator receives private dive chart');
+  for (const [size, page] of [['desktop', host], ['mobile', guest]]) {
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${size} fits viewport`);
+    const variation = await page.locator(root).locator('canvas').evaluate(element => {
+      const pixels = element.getContext('2d').getImageData(0, 0, element.width, element.height).data;
+      const colors = new Set();
+      for (let offset = 0; offset < pixels.length; offset += 400) colors.add(`${pixels[offset]},${pixels[offset + 1]},${pixels[offset + 2]}`);
+      return colors.size;
+    });
+    assert.ok(variation > 3, `${game.id} ${size} renders game artwork`);
+    await page.screenshot({ path: `${artifacts}/${game.id}-${size}.png`, fullPage: true });
+  }
+  if (game.id === 'hotel-portage') {
+    for (const page of [host, guest]) {
+      await page.locator('[data-media-connected="true"]').waitFor();
+      await page.getByRole('button', { name: 'Turn camera on', exact: true }).click();
+      await page.getByRole('button', { name: 'Unmute microphone', exact: true }).click();
+    }
+    for (const page of [host, guest]) await page.waitForFunction(selector => {
+      const element = document.querySelector(selector);
+      return Number(element?.dataset.mediaTracks) >= 2 && Number(element?.dataset.videoDraws) > 0;
+    }, root, { timeout: 60000 });
+  }
+  const before = await sessionInfo(host, session);
+  await host.getByLabel('Switch game').selectOption('org.little-games.dunno');
+  for (const page of [host, guest]) {
+    await waitForGame(page, 'org.little-games.dunno');
+    assert.equal(await page.locator(root).count(), 0, 'Native game is disposed after switch');
+  }
+  assert.equal((await sessionInfo(host, session)).mediaRoomId, before.mediaRoomId);
+  if (game.id === 'hotel-portage') {
+    for (const page of [host, guest]) {
+      await page.locator('[data-media-connected="true"]').waitFor();
+      await page.getByRole('button', { name: 'Turn camera off', exact: true }).click();
+      await page.getByRole('button', { name: 'Mute microphone', exact: true }).click();
+    }
+  }
 }
 
 async function greenScreen({ host, guest, privateFrames, session }) {
@@ -484,6 +551,239 @@ async function media({ host, guest, session }) {
   await host.waitForFunction(() => document.querySelectorAll('video').length === 0);
   await guest.waitForFunction(() => document.querySelectorAll('video').length === 0);
   console.log('PASS media: two cameras render, microphones publish, tracks persist through switches, devices turn off');
+}
+
+async function swordsWizards({ host, guest, privateFrames }) {
+  const root = '[data-game="swords-and-wizards"]';
+  // Muster: each player picks a class and takes a seat.
+  await host.locator(root).getByRole('button', { name: /Swordfighter/ }).first().click();
+  await host.locator(root).getByRole('button', { name: /Take a seat/ }).click();
+  await guest.locator(root).getByRole('button', { name: /Wizard/ }).first().click();
+  await guest.locator(root).getByRole('button', { name: /Take a seat/ }).click();
+  await host.getByText('2 / 4 heroes', { exact: true }).waitFor();
+  await guest.getByText('2 / 4 heroes', { exact: true }).waitFor();
+  // Guests cannot open the delve; the host can.
+  assert.equal(await guest.locator(root).getByRole('button', { name: 'Begin the delve', exact: true }).count(), 0);
+  await host.locator(root).getByRole('button', { name: 'Begin the delve', exact: true }).click();
+  for (const page of [host, guest]) await page.getByText('Round 1', { exact: true }).waitFor();
+  // Authoritative state: four monsters spawned, both heroes seated.
+  const delve = privateFrames.filter(state => state?.phase === 'delve').at(-1);
+  assert.ok(delve, 'Delve snapshot reaches the wire');
+  assert.equal(Object.keys(delve.monsters).length, 4);
+  assert.equal(Object.keys(delve.heroes).length, 2);
+  assert.equal(delve.round, 1);
+  assert.ok(delve.grid.walls.length > 0, 'Dungeon walls travel with the snapshot');
+
+  // Guest (wizard) moves through the DOM action bar; the server validates it.
+  const moveButton = guest.locator(`${root} [data-move-to]`).first();
+  await moveButton.waitFor();
+  const moveTarget = (await moveButton.getAttribute('data-move-to')).split(',').map(Number);
+  const guestId = Object.keys(delve.heroes).find(id => delve.heroes[id].cls === 'wizards');
+  assert.notDeepEqual([delve.heroes[guestId].pos.x, delve.heroes[guestId].pos.y], moveTarget);
+  await moveButton.click();
+  await guest.waitForTimeout(600);
+  const latest = () => privateFrames.filter(state => state?.phase === 'delve').at(-1);
+  assert.equal(latest().heroes[guestId].moved, true, 'Guest move is accepted by the authoritative runtime');
+  assert.deepEqual([latest().heroes[guestId].pos.x, latest().heroes[guestId].pos.y], moveTarget);
+
+  // The wizard attacks a monster in spell range when one is reachable; then
+  // the host completes its turn. Heroes with no target Hold (defend), so the
+  // round always completes and the monsters act.
+  const guestAttack = guest.locator(`${root} [data-attack-target]`).first();
+  if (await guestAttack.count()) await guestAttack.click();
+  else await guest.locator(`${root} [data-wait-action]`).click();
+  const hostMove = host.locator(`${root} [data-move-to]`).first();
+  if (await hostMove.count()) await hostMove.click();
+  await host.waitForTimeout(400);
+  const hostAttack = host.locator(`${root} [data-attack-target]`).first();
+  if (await hostAttack.count()) await hostAttack.click();
+  else await host.locator(`${root} [data-wait-action]`).click();
+  await host.waitForTimeout(900);
+  const after = latest();
+  assert.ok(after.round > 1, 'Once every hero moved and acted the round advances and the monsters act');
+  assert.ok(after.log.some(entry => /^Round 2 begins/.test(entry.text)), 'Battle log announces the new round');
+  // The WebGL canvas renders non-trivial pixels on both viewports.
+  for (const page of [host, guest]) {
+    assert.ok(await page.locator(root).locator('canvas').evaluate(canvas => {
+      const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+      if (!gl) return false;
+      const pixels = new Uint8Array(4 * 16);
+      for (let index = 0; index < 16; index++) {
+        gl.readPixels(Math.floor(gl.drawingBufferWidth * (index + 1) / 18), Math.floor(gl.drawingBufferHeight / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels.subarray(index * 4, index * 4 + 4));
+      }
+      const colors = new Set();
+      for (let offset = 0; offset < pixels.length; offset += 4) colors.add(`${pixels[offset]},${pixels[offset + 1]},${pixels[offset + 2]}`);
+      return colors.size > 2;
+    }), 'Dungeon scene renders varied pixels');
+  }
+  console.log('PASS Swords & Wizards: muster, class picks, host-gated delve, authoritative combat rounds and 3D rendering');
+}
+
+/** Pixel variation across a canvas2d game surface, sampled on a middle band. */
+async function paintedPixels(page, root) {
+  return page.locator(root).locator('canvas').evaluate(canvas => {
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    const colors = new Set();
+    for (let offset = 0; offset < pixels.length; offset += 400) colors.add(`${pixels[offset]},${pixels[offset + 1]},${pixels[offset + 2]}`);
+    return colors.size;
+  });
+}
+
+async function fitsAndShoots(pages, root, slug, webgl = false) {
+  for (const [size, page] of pages) {
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${slug} ${size} fits viewport`);
+    const variation = webgl
+      ? await page.locator(root).locator('canvas').evaluate(canvas => {
+        const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+        if (!gl) return 0;
+        const pixels = new Uint8Array(4 * 16);
+        for (let index = 0; index < 16; index++) {
+          gl.readPixels(Math.floor(gl.drawingBufferWidth * (index + 1) / 18), Math.floor(gl.drawingBufferHeight / 2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels.subarray(index * 4, index * 4 + 4));
+        }
+        const colors = new Set();
+        for (let offset = 0; offset < pixels.length; offset += 4) colors.add(`${pixels[offset]},${pixels[offset + 1]},${pixels[offset + 2]}`);
+        return colors.size;
+      })
+      : await paintedPixels(page, root);
+    assert.ok(variation > 2, `${slug} ${size} renders game artwork`);
+    await page.screenshot({ path: `${artifacts}/${slug}-${size}.png`, fullPage: true });
+  }
+}
+
+async function gravityPong({ host, guest, privateFrames }) {
+  const root = '[data-game="gravity-pong"]';
+  for (const page of [host, guest]) {
+    await page.locator(root).getByRole('button', { name: 'Take a wall', exact: true }).click();
+  }
+  for (const page of [host, guest]) await page.locator(`${root}[data-seats="2"]`).waitFor();
+  // The rally is host-gated: the guest is never shown the control.
+  assert.equal(await guest.locator(root).getByRole('button', { name: 'Start rally', exact: true }).count(), 0);
+  await host.locator(root).getByRole('button', { name: 'Start rally', exact: true }).click();
+  for (const page of [host, guest]) await page.locator(`${root}[data-phase="rally"]`).waitFor();
+
+  const seated = privateFrames.filter(state => state?.phase === 'rally').at(-1);
+  assert.ok(seated, 'Rally snapshot reaches the guest');
+  assert.equal(seated.seats.length, 2);
+  assert.equal(seated.me, 1, 'The guest is told its own seat and no one else');
+  assert.deepEqual(seated.seats.map(seat => seat.side), ['left', 'right']);
+  assert.ok(seated.ball, 'The server serves the ball');
+  assert.equal(seated.wells.length, 2);
+  assert.ok(!('random' in seated) && !('specs' in seated), 'The private checkpoint stays off the wire');
+
+  // The guest steers its own paddle; only the runtime may move it.
+  const canvas = guest.locator(root).locator('canvas');
+  await canvas.focus();
+  for (let press = 0; press < 4; press++) {
+    await canvas.press('ArrowDown');
+    await guest.waitForTimeout(120);
+  }
+  await guest.waitForFunction(selector => Number(document.querySelector(selector)?.dataset.tick) >= 20, root);
+  const moved = privateFrames.filter(state => state?.phase === 'rally' || state?.phase === 'finished').at(-1);
+  assert.ok(moved.seats[1].pos > 0.5, 'Guest paddle input is accepted by the authoritative runtime');
+  assert.equal(moved.seats[0].pos, 0.5, 'One paddle does not drag the other');
+  assert.ok(moved.tick >= 20, 'The session clock drives the simulation');
+
+  await fitsAndShoots([['desktop', host], ['mobile', guest]], root, 'gravity-pong');
+  console.log('PASS Gravity Pong: two walls defended, host-gated rally, server-simulated ball and per-seat paddle authority');
+}
+
+async function quantumMaze({ host, guest, privateFrames }) {
+  const root = '[data-game="quantum-maze"]';
+  for (const page of [host, guest]) {
+    await page.locator(root).getByRole('button', { name: 'Enter a chamber', exact: true }).click();
+  }
+  for (const page of [host, guest]) await page.locator(`${root}[data-seats="2"]`).waitFor();
+  assert.equal(await guest.locator(root).getByRole('button', { name: /Open the maze|Open a new maze/ }).count(), 0);
+  await host.locator(root).getByRole('button', { name: 'Open the maze', exact: true }).click();
+  for (const page of [host, guest]) await page.locator(`${root}[data-phase="running"]`).waitFor();
+
+  const latest = () => privateFrames.filter(state => state?.phase === 'running').at(-1);
+  await guest.waitForFunction(selector => document.querySelector(selector)?.dataset.chamber === '1', root);
+  const opened = latest();
+  assert.ok(opened, 'Running snapshot reaches the guest');
+  assert.equal(opened.chamber, 1, 'The second runner is placed in chamber B');
+  assert.equal(opened.wiring, 'cross', 'Two staffed chambers are entangled');
+  assert.equal(opened.mine.gates, null, 'A runner is never told their own openings');
+  assert.equal(opened.partner.gates.length, 3, 'A runner can read the other chamber openings');
+  assert.ok(opened.partner.gates.every(row => Number.isInteger(row)), 'Partner openings are concrete rows to read aloud');
+
+  // Walk to the first switch, which lives in the band before any barrier.
+  const aim = opened.mine.switches[0];
+  const press = async (name) => {
+    await guest.locator(root).getByRole('button', { name, exact: true }).click();
+    await guest.waitForTimeout(260);
+  };
+  for (let guard = 0; guard < 10 && latest().mine.runner.y !== aim.y; guard++) {
+    await press(latest().mine.runner.y > aim.y ? 'Step north' : 'Step south');
+  }
+  for (let guard = 0; guard < 10 && latest().mine.runner.x !== aim.x; guard++) {
+    await press(latest().mine.runner.x > aim.x ? 'Step west' : 'Step east');
+  }
+  const latched = latest();
+  assert.deepEqual({ x: latched.mine.runner.x, y: latched.mine.runner.y }, { x: aim.x, y: aim.y }, 'The runner reaches its switch');
+  assert.equal(latched.mine.pressed[0], true, 'Standing on the switch latches it');
+  assert.equal(latched.chambers[0].open[0], true, 'Chamber B unsealed the first barrier in chamber A');
+  assert.equal(latched.chambers[1].open[0], false, 'Chamber B stays sealed until chamber A reciprocates');
+  await host.locator(root).getByText('latched switch 1', { exact: false }).waitFor();
+
+  // A metered pulse develops this runner's own openings, and only theirs.
+  await guest.locator(root).getByRole('button', { name: 'Pulse my openings (3)', exact: true }).click();
+  await guest.waitForTimeout(500);
+  const lit = latest();
+  assert.ok(Array.isArray(lit.mine.gates), 'A pulse develops the runner own openings');
+  assert.equal(lit.chambers[1].pulses, 2, 'Pulses are metered per chamber');
+  assert.equal(lit.chambers[0].pulses, 3, 'One chamber pulse does not spend the other');
+
+  await fitsAndShoots([['desktop', host], ['mobile', guest]], root, 'quantum-maze');
+  console.log('PASS Quantum Maze: entangled chambers, cross-wired switches, hidden own openings and metered pulses');
+}
+
+async function tinyPlanet({ host, guest, privateFrames }) {
+  const root = '[data-game="tiny-planet"]';
+  for (const page of [host, guest]) {
+    await page.locator(root).getByRole('button', { name: 'Land on the planet', exact: true }).click();
+  }
+  for (const page of [host, guest]) await page.locator(`${root}[data-walkers="2"]`).waitFor();
+  assert.equal(await guest.locator(root).getByRole('button', { name: 'Reseed the terrain', exact: true }).count(), 0);
+
+  const latest = () => privateFrames.filter(state => state?.phase === 'live').at(-1);
+  await guest.waitForFunction(selector => document.querySelector(selector)?.dataset.me === '1', root);
+  const landed = latest();
+  assert.equal(landed.me, 1, 'The guest is told its own walker and no other');
+  assert.equal(landed.walkers.length, 2);
+  assert.equal(landed.satchel.length, 3, 'A private satchel of seed packets is dealt');
+  assert.ok(!('satchels' in landed), 'Other players satchels stay off the wire');
+  assert.equal(landed.continents.length, 5, 'Seeded terrain travels with the snapshot');
+
+  // Planting consumes a named packet and places a prop where the walker stands.
+  const packet = landed.satchel[0];
+  await guest.locator(root).getByRole('button', { name: `Plant ${landed.kinds[packet]}`, exact: true }).click();
+  await guest.waitForFunction(selector => Number(document.querySelector(selector)?.dataset.props) === 1, root);
+  const planted = latest();
+  assert.equal(planted.props.length, 1);
+  assert.equal(planted.props[0].kind, packet, 'The prop is the packet that was held');
+  assert.equal(planted.props[0].hue, planted.walkers[1].hue, 'The prop carries its planter colour');
+  assert.equal(planted.satchel.length, 3, 'The spent slot refills');
+  await host.locator(root).getByText(`A ${landed.kinds[packet]} took root.`, { exact: true }).waitFor();
+
+  // Walking is a server-clamped stride.
+  const before = planted.walkers[1].lon;
+  const globe = guest.locator(root).locator('canvas');
+  await globe.focus();
+  await globe.press('ArrowRight');
+  await guest.waitForTimeout(400);
+  assert.notEqual(latest().walkers[1].lon, before, 'Guest strides are accepted by the authoritative runtime');
+
+  await fitsAndShoots([['desktop', host], ['mobile', guest]], root, 'tiny-planet', true);
+
+  // Only the host may reseed, and it clears the shared ledger.
+  await host.locator(root).getByRole('button', { name: 'Reseed the terrain', exact: true }).click();
+  await guest.waitForFunction(selector => Number(document.querySelector(selector)?.dataset.props) === 0, root);
+  const reseeded = latest();
+  assert.equal(reseeded.round, 1);
+  assert.equal(reseeded.props.length, 0, 'A host reseed clears the prop ledger for everyone');
+  assert.equal(reseeded.walkers.length, 2, 'Walkers keep their place through a reseed');
+  console.log('PASS Tiny Planet: shared world, private seed satchels, server-clamped strides and host-only reseed');
 }
 
 async function movement({ host, guest, privateFrames }) {

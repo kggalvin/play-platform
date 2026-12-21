@@ -17,7 +17,7 @@ services:
       # ICE candidate address, taken from DNS rather than a STUN lookup (this
       # host's default route is a VPN, so STUN reports an unreachable exit).
       # LIVEKIT_NODE_IP overrides the lookup with a literal address.
-      LIVEKIT_ADVERTISE_HOST: ${LIVEKIT_ADVERTISE_HOST:-play-project.videohead.duckdns.org}
+      LIVEKIT_ADVERTISE_HOST: ${LIVEKIT_ADVERTISE_HOST:-play-platform.videohead.duckdns.org}
       LIVEKIT_NODE_IP: ${LIVEKIT_NODE_IP:-}
     ports:
       # Signaling WebSocket (browsers + server SDKs connect here).
@@ -45,7 +45,7 @@ services:
       TURN_STATIC_AUTH_SECRET: ${TURN_STATIC_AUTH_SECRET:?set in .env}
       TURN_HOST: ${TURN_HOST:-turn.play-platform.local}
       STUN_URLS: ${STUN_URLS:-stun:stun.l.google.com:19302}
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://videohead.duckdns.org/play-platform}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://play-platform.videohead.duckdns.org}
       DEFAULT_GAME_ID: ${DEFAULT_GAME_ID:-org.play.movement}
       # File-registered games tree (loaded at boot; POST /api/games/reload
       # or SIGHUP rescans without a rebuild).
@@ -106,7 +106,7 @@ services:
       context: .
       dockerfile: apps/browser-shell/Dockerfile
       args:
-        # Root for the play-project virtual host; /play-platform/ for the
+        # Root for the play-platform virtual host; /play-platform/ for the
         # legacy path mount.
         VITE_BASE: ${VITE_BASE:-/}
     restart: unless-stopped

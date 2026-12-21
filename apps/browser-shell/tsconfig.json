@@ -13,6 +13,7 @@
   },
   "include": ["src", "vite.config.ts"],
   "references": [
+    { "path": "../../packages/deck-games" },
     { "path": "../../packages/contracts" },
     { "path": "../../packages/game-sdk" }
   ]

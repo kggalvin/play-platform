@@ -11,6 +11,9 @@ import { charadesRuntime, CHARADES_MODULE_ID } from '@play-platform/games-charad
 import { improvRuntime, IMPROV_MODULE_ID } from '@play-platform/games-improv';
 import { mafiaRuntime, MAFIA_MODULE_ID } from '@play-platform/games-mafia';
 import { coldReadRuntime, COLD_READ_MODULE_ID } from '@play-platform/games-cold-read';
+import { gravityPongRuntime, GRAVITY_PONG_MODULE_ID } from '@play-platform/games-gravity-pong';
+import { quantumMazeRuntime, QUANTUM_MAZE_MODULE_ID } from '@play-platform/games-quantum-maze';
+import { tinyPlanetRuntime, TINY_PLANET_MODULE_ID } from '@play-platform/games-tiny-planet';
 import { runtime as sherlockRuntime } from '@play-platform/games-sherlock-hmmms';
 import { runtime as chatbotsRuntime } from '@play-platform/games-chatbots';
 import { runtime as shoulderRuntime } from '@play-platform/games-over-your-shoulder';
@@ -20,6 +23,8 @@ import { runtime as borrowedRuntime } from '@play-platform/games-borrowed-voices
 import { runtime as marionettesRuntime } from '@play-platform/games-marionettes';
 import { runtime as stickyRuntime } from '@play-platform/games-sticky-fingers';
 import { runtime as greenRuntime } from '@play-platform/games-green-screen';
+import { games as deckGames, createDeckRuntime } from '@play-platform/deck-games';
+import { gameRuntime as swordsWizardsRuntime, SWORDS_WIZARDS_MODULE_ID } from '@play-platform/games-swords-and-wizards';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -119,6 +124,16 @@ export class GameCatalog {
 
   static default(): GameCatalog {
     return new GameCatalog([
+      ...deckGames.map((game): CatalogEntry => ({
+        manifest: {
+          manifestVersion: MANIFEST_VERSION, id: `org.little-games.${game.id}`, version: '0.1.0', sdkRange: SDK_RANGE_V01,
+          title: game.title, description: game.how, client: clientManifest(game.id),
+          server: { moduleId: `org.little-games.${game.id}-runtime`, version: '0.1.0' }, players: { min: 1, max: 8 },
+          capabilities: { rendering: ['canvas2d'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] },
+          tests: gameTests(game.id, `games/${game.id}/dist/test/game.test.js`),
+        },
+        clientEntrypoint: `/games/${game.id}/client.js`, runtime: createDeckRuntime(game.id) as unknown as GameRuntime<unknown>,
+      })),
       { manifest: { manifestVersion: MANIFEST_VERSION, id: 'org.little-games.green-screen', version: '0.1.0', sdkRange: SDK_RANGE_V01,
         title: 'Green Screen', description: 'Share the original 90-set studio, wardrobe and props. Arrange the cast and dress session-video cutouts; full camera tracks remain shared by the platform.',
         client: clientManifest('green-screen'), server: { moduleId: 'org.little-games.green-screen-runtime', version: '0.1.0' },
@@ -199,6 +214,42 @@ export class GameCatalog {
         players: { min: 1, max: 8 }, capabilities: { rendering: ['dom'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] },
         tests: gameTests('cold-read'),
       }, clientEntrypoint: '/games/cold-read/client.js', runtime: coldReadRuntime },
+      { manifest: {
+        manifestVersion: MANIFEST_VERSION, id: 'org.play.swords-and-wizards', version: '0.1.0', sdkRange: SDK_RANGE_V01,
+        title: 'Swords & Wizards',
+        description: 'A torch-lit 3D dungeon delve. Choose swords or wizards, then out-roll a rule-driven monster band — d20 attacks vs armor class, server-validated.',
+        client: clientManifest('swords-and-wizards'), server: { moduleId: SWORDS_WIZARDS_MODULE_ID, version: '0.1.0' },
+        players: { min: 1, max: 4 },
+        capabilities: { rendering: ['webgl'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer', 'dungeon-master'] },
+        tests: gameTests('swords-and-wizards', 'games/swords-and-wizards/dist/test/game.test.js'),
+      }, clientEntrypoint: '/games/swords-and-wizards/client.js', runtime: swordsWizardsRuntime },
+      { manifest: {
+        manifestVersion: MANIFEST_VERSION, id: 'org.play.gravity-pong', version: '0.1.0', sdkRange: SDK_RANGE_V01,
+        title: 'Gravity Pong',
+        description: 'Guard one wall of a neon arena while two drifting gravity wells bend the ball. The server simulates every bounce and point; first wall to five wins.',
+        client: clientManifest('gravity-pong'), server: { moduleId: GRAVITY_PONG_MODULE_ID, version: '0.1.0' },
+        players: { min: 1, max: 4 },
+        capabilities: { rendering: ['canvas2d'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] },
+        tests: gameTests('gravity-pong'),
+      }, clientEntrypoint: '/games/gravity-pong/client.js', runtime: gravityPongRuntime },
+      { manifest: {
+        manifestVersion: MANIFEST_VERSION, id: 'org.play.quantum-maze', version: '0.1.0', sdkRange: SDK_RANGE_V01,
+        title: 'Quantum Maze',
+        description: "Two entangled blueprint chambers. Your switches unseal your partner's barriers, and only they can see where your own openings are, so you solve it by describing each other's plans.",
+        client: clientManifest('quantum-maze'), server: { moduleId: QUANTUM_MAZE_MODULE_ID, version: '0.1.0' },
+        players: { min: 1, max: 8 },
+        capabilities: { rendering: ['canvas2d'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] },
+        tests: gameTests('quantum-maze'),
+      }, clientEntrypoint: '/games/quantum-maze/client.js', runtime: quantumMazeRuntime },
+      { manifest: {
+        manifestVersion: MANIFEST_VERSION, id: 'org.play.tiny-planet', version: '0.1.0', sdkRange: SDK_RANGE_V01,
+        title: 'Tiny Planet',
+        description: 'A shared low-poly world. Walk a seeded globe, plant props from your own satchel of seed packets, and watch the session clock turn the day over everyone at once.',
+        client: clientManifest('tiny-planet'), server: { moduleId: TINY_PLANET_MODULE_ID, version: '0.1.0' },
+        players: { min: 1, max: 8 },
+        capabilities: { rendering: ['webgl'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] },
+        tests: gameTests('tiny-planet'),
+      }, clientEntrypoint: '/games/tiny-planet/client.js', runtime: tinyPlanetRuntime },
     ]);
   }
 

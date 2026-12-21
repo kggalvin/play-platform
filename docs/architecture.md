@@ -9,7 +9,7 @@
 - Agent gateway: MCP tools and scoped roles; same action path as humans. Also serves an OpenAI-compatible `/v1` surface over the identical tool implementations.
 
 ## Public surface
-The platform runs on its own virtual host, `play-project.videohead.duckdns.org`,
+The platform runs on its own virtual host, `play-platform.videohead.duckdns.org`,
 with everything at root: the browser shell, `/api` and `/ws` (session service),
 `/mcp` and `/v1` and `/tts` (agent gateway), `/livekit` (SFU signaling) and
 `/admin` (operator screen). The former `/play-platform` path mount on the shared

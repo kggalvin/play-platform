@@ -1,0 +1,37 @@
+{
+  "manifestVersion": "0.1.0",
+  "id": "org.little-games.face-value",
+  "version": "0.1.0",
+  "sdkRange": ">=0.1.0 <0.2.0",
+  "title": "Face Value",
+  "description": "Bid on living portraits with a budget that lasts eight lots.",
+  "client": {
+    "entrypoint": "./client.js",
+    "integrity": "sha256-82b5ea3ceb57dd88a710e9f3dc8ce589f7c49c97d0fc4e9b88110b168ea97fe4"
+  },
+  "server": {
+    "moduleId": "org.little-games.face-value-runtime",
+    "version": "0.1.0"
+  },
+  "players": {
+    "min": 1,
+    "max": 8
+  },
+  "capabilities": {
+    "rendering": [
+      "canvas2d"
+    ],
+    "transports": [
+      "authoritative-ws"
+    ],
+    "agentRoles": [
+      "player",
+      "observer"
+    ]
+  },
+  "tests": {
+    "gameplay": "face-value",
+    "unit": "games/face-value/dist/test/game.test.js",
+    "players": 2
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "manifestVersion": "0.1.0",
+  "id": "org.play.gravity-pong",
+  "version": "0.1.0",
+  "sdkRange": ">=0.1.0 <0.2.0",
+  "title": "Gravity Pong",
+  "description": "Guard one wall of a neon arena while two drifting gravity wells bend the ball. The server simulates every bounce and point; first wall to five wins.",
+  "client": {
+    "entrypoint": "./client.js",
+    "integrity": "sha256-374b0951973d83853494f48ecd7d38b0271d41f5e9f9d0db3bf80fc17405cc32"
+  },
+  "server": {
+    "moduleId": "org.play.gravity-pong-runtime",
+    "version": "0.1.0"
+  },
+  "players": {
+    "min": 1,
+    "max": 4
+  },
+  "capabilities": {
+    "rendering": [
+      "canvas2d"
+    ],
+    "transports": [
+      "authoritative-ws"
+    ],
+    "agentRoles": [
+      "player",
+      "observer"
+    ]
+  },
+  "tests": {
+    "gameplay": "gravity-pong",
+    "unit": "games/gravity-pong/dist/test/gravity-pong.test.js",
+    "players": 2
+  }
+}

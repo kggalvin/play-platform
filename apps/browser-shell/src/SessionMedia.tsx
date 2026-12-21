@@ -71,18 +71,16 @@ export function SessionMedia({ url, token, participants, gameMedia }: Props): JS
         if (media instanceof HTMLVideoElement) {
           media.playsInline = true;
           media.muted = participant === room.localParticipant;
-          media.style.cssText = 'width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:#101418';
+          media.className = 'session-media-video';
+        } else {
+          media.className = 'session-media-audio';
         }
         media.dataset.participant = participant.identity;
         const wrapper = document.createElement('figure');
-        wrapper.style.cssText = 'margin:0;min-width:0';
+        wrapper.className = 'session-media-tile';
+        wrapper.dataset.kind = track.kind === Track.Kind.Video ? 'video' : 'audio';
+        if (participant === room.localParticipant) wrapper.dataset.local = 'true';
         wrapper.append(media);
-        if (track.kind === Track.Kind.Video) {
-          const caption = document.createElement('figcaption');
-          caption.textContent = participants.find(person => person.participantId === participant.identity)?.persona?.displayName
-            ?? (participant === room.localParticipant ? 'You' : 'Participant');
-          wrapper.append(caption);
-        }
         mount.append(wrapper);
         cleanup.push(() => { track.detach(media); wrapper.remove(); });
       }
@@ -112,13 +110,78 @@ export function SessionMedia({ url, token, participants, gameMedia }: Props): JS
     } finally { setBusy(false); }
   }
 
-  return <section aria-label="Session media" data-media-connected={connected}>
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-      <button disabled={!connected || busy} onClick={() => void toggle('mic')} aria-pressed={mic} aria-label={mic ? 'Mute microphone' : 'Unmute microphone'}>{mic ? 'Mute' : 'Microphone'}</button>
-      <button disabled={!connected || busy} onClick={() => void toggle('camera')} aria-pressed={camera} aria-label={camera ? 'Turn camera off' : 'Turn camera on'}>{camera ? 'Camera off' : 'Camera'}</button>
-      {needsAudio && <button onClick={() => void roomRef.current?.startAudio().catch(() => setError('Audio playback blocked'))}>Hear room</button>}
+  return <section className="session-media" aria-label="Session media" data-media-connected={connected} data-mic={mic} data-camera={camera}>
+    <div className="session-media-bar">
+      <span className="session-media-link" data-online={connected} aria-hidden="true">
+        <i />
+        {connected ? 'LINK' : 'WAIT'}
+      </span>
+      <div className="session-media-controls">
+        <button
+          type="button"
+          className="session-media-btn session-media-btn-mic"
+          disabled={!connected || busy}
+          onClick={() => void toggle('mic')}
+          aria-pressed={mic}
+          aria-label={mic ? 'Mute microphone' : 'Unmute microphone'}
+          title={mic ? 'Mute microphone' : 'Unmute microphone'}
+        >
+          <MicIcon />
+        </button>
+        <button
+          type="button"
+          className="session-media-btn session-media-btn-cam"
+          disabled={!connected || busy}
+          onClick={() => void toggle('camera')}
+          aria-pressed={camera}
+          aria-label={camera ? 'Turn camera off' : 'Turn camera on'}
+          title={camera ? 'Turn camera off' : 'Turn camera on'}
+        >
+          <CamIcon />
+        </button>
+        {needsAudio && (
+          <button
+            type="button"
+            className="session-media-btn session-media-btn-hear"
+            onClick={() => void roomRef.current?.startAudio().catch(() => setError('Audio playback blocked'))}
+            aria-label="Hear room"
+            title="Hear room"
+          >
+            <HearIcon />
+          </button>
+        )}
+      </div>
     </div>
-    {error && <p role="status" style={{ fontSize: 13, overflowWrap: 'anywhere' }}>{error}</p>}
-    <div ref={tracksRef} style={{ display: 'grid', gap: 8, marginTop: 10 }} />
+    {error && <p role="status" className="session-media-error">{error}</p>}
+    <div ref={tracksRef} className="session-media-grid" />
   </section>;
+}
+
+function MicIcon(): JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="9" y="3.5" width="6" height="10.5" rx="3" />
+      <path d="M6.5 11.5a5.5 5.5 0 0 0 11 0" />
+      <path d="M12 17v3.5M8.5 20.5h7" />
+    </svg>
+  );
+}
+
+function CamIcon(): JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="2.5" y="6" width="13.5" height="12" rx="2" />
+      <path d="M16 10.2 21.5 7v10L16 13.8z" />
+    </svg>
+  );
+}
+
+function HearIcon(): JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4.5 9.5v5h3.2L13 19V5L7.7 9.5H4.5z" />
+      <path d="M16.2 9a3.8 3.8 0 0 1 0 6" />
+      <path d="M18.4 7a6.4 6.4 0 0 1 0 10" />
+    </svg>
+  );
 }

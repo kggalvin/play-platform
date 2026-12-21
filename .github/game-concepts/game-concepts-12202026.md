@@ -4,10 +4,8 @@
 
 ## Shared platform assumptions
 
-- Browser-first, invite-by-link multiplayer lobby with guest identities, player presence, ready state, game selection, and return-to-lobby flow.
 - Games are independent plugins declaring ID, version, supported player counts, input requirements, and networking mode.
 - Platform owns signaling, WebRTC data channels, STUN/TURN configuration, reconnection, and lifecycle management; plugins own gameplay.
-- Support peer-to-peer mesh for small casual games, host-authoritative simulation when needed, and optional server authority for competitive or persistent games.
 - Audio/video and device sensor permissions are opt-in, with fallback controls where feasible.
 - Every game should support clean mount/start/pause/resume/destroy lifecycle and report results back to lobby.
 
@@ -175,38 +173,6 @@
 - **Core loop:** Runner overcomes changing gravity, weather, and obstacles.
 - **Networking:** Authoritative rule changes and movement.
 - **MVP:** Platformer with three controller powers.
-
-## F. Phone-to-phone experiences
-
-### 26. Tilt Duel
-- **Pitch:** Tilt phones to compete in a shared physics arena.
-- **Core loop:** Steer by tilt, bump rivals, score goals.
-- **Inputs:** Motion sensors with touch fallback.
-- **MVP:** One arena, two players, calibration.
-
-### 27. Pocket Soccer
-- **Pitch:** Phones act as controllers for a shared soccer match.
-- **Core loop:** Move players, pass, shoot, score.
-- **Networking:** Host-authoritative ball physics.
-- **MVP:** 1v1 field, virtual joystick, scoring.
-
-### 28. Hot Potato
-- **Pitch:** Pass a virtual object between devices before a timer expires.
-- **Core loop:** Receive, react, choose next player, pass.
-- **Networking:** Reliable ownership transfers and authoritative timer.
-- **MVP:** Lobby-linked passing, countdown, elimination.
-
-### 29. Motion Maze
-- **Pitch:** Cooperatively navigate a maze using phone movement.
-- **Core loop:** Tilt or move to guide a shared object around hazards.
-- **Inputs:** Device motion with on-screen fallback.
-- **MVP:** One maze, cooperative control, checkpoints.
-
-### 30. Screen Swarm
-- **Pitch:** Multiple phones become adjacent windows into one world.
-- **Core loop:** Arrange devices, move objects across screen boundaries, coordinate roles.
-- **Networking:** Shared coordinates, calibrated screen topology.
-- **MVP:** Manual left-to-right device arrangement and object handoff.
 
 
 ### Safety and robustness

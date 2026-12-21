@@ -9,16 +9,39 @@
     "test"
   ],
   "references": [
-    { "path": "../../games/green-screen" },
-    { "path": "../../games/marionettes" },
-    { "path": "../../games/sticky-fingers" },
-    { "path": "../../games/borrowed-voices" },
-    { "path": "../../games/pirate-choir" },
-    { "path": "../../games/semantic" },
-    { "path": "../../games/sherlock-hmmms" },
-    { "path": "../../games/chatbots" },
-    { "path": "../../games/over-your-shoulder" },
-    { "path": "../../packages/game-sdk" },
+    {
+      "path": "../../packages/deck-games"
+    },
+    {
+      "path": "../../games/green-screen"
+    },
+    {
+      "path": "../../games/marionettes"
+    },
+    {
+      "path": "../../games/sticky-fingers"
+    },
+    {
+      "path": "../../games/borrowed-voices"
+    },
+    {
+      "path": "../../games/pirate-choir"
+    },
+    {
+      "path": "../../games/semantic"
+    },
+    {
+      "path": "../../games/sherlock-hmmms"
+    },
+    {
+      "path": "../../games/chatbots"
+    },
+    {
+      "path": "../../games/over-your-shoulder"
+    },
+    {
+      "path": "../../packages/game-sdk"
+    },
     {
       "path": "../../packages/contracts"
     },
@@ -45,6 +68,18 @@
     },
     {
       "path": "../../games/cold-read"
+    },
+    {
+      "path": "../../games/swords-and-wizards"
+    },
+    {
+      "path": "../../games/gravity-pong"
+    },
+    {
+      "path": "../../games/quantum-maze"
+    },
+    {
+      "path": "../../games/tiny-planet"
     }
   ]
 }

@@ -11,9 +11,16 @@ if (compiled.status !== 0) process.exit(compiled.status ?? 1);
 const { createHash } = await import('node:crypto');
 const { readFile, writeFile } = await import('node:fs/promises');
 for (const game of games) {
+  // A native game is typechecked above regardless; only bundle a browser
+  // client when one exists. Server-only or client-less games (e.g. a game
+  // still being ported) skip the bundle step instead of failing the build.
+  const clientEntry = fileURLToPath(new URL(`${game.name}/client/client.ts`, root));
+  let hasClient = true;
+  try { await readFile(clientEntry); } catch { hasClient = false; }
+  if (!hasClient) continue;
   const outfile = fileURLToPath(new URL(`${game.name}/dist/client.js`, root));
   await build({
-    entryPoints: [fileURLToPath(new URL(`${game.name}/client/client.ts`, root))],
+    entryPoints: [clientEntry],
     outfile,
     bundle: true, format: 'esm', platform: 'browser', target: 'es2022',
   });

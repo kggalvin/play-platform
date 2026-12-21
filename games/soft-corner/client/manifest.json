@@ -1,0 +1,37 @@
+{
+  "manifestVersion": "0.1.0",
+  "id": "org.little-games.soft-corner",
+  "version": "0.1.0",
+  "sdkRange": ">=0.1.0 <0.2.0",
+  "title": "Soft Corner",
+  "description": "Fold a black dot onto a red seal, then pass the paper.",
+  "client": {
+    "entrypoint": "./client.js",
+    "integrity": "sha256-8e4a02c5003eb20e18b625993e080fb570f3ba762fcfe4f532160eb871674199"
+  },
+  "server": {
+    "moduleId": "org.little-games.soft-corner-runtime",
+    "version": "0.1.0"
+  },
+  "players": {
+    "min": 1,
+    "max": 8
+  },
+  "capabilities": {
+    "rendering": [
+      "canvas2d"
+    ],
+    "transports": [
+      "authoritative-ws"
+    ],
+    "agentRoles": [
+      "player",
+      "observer"
+    ]
+  },
+  "tests": {
+    "gameplay": "soft-corner",
+    "unit": "games/soft-corner/dist/test/game.test.js",
+    "players": 2
+  }
+}

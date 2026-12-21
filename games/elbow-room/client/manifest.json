@@ -1,0 +1,37 @@
+{
+  "manifestVersion": "0.1.0",
+  "id": "org.little-games.elbow-room",
+  "version": "0.1.0",
+  "sdkRange": ">=0.1.0 <0.2.0",
+  "title": "Elbow Room",
+  "description": "Turn the mirrors to route a yellow ray into the open ring.",
+  "client": {
+    "entrypoint": "./client.js",
+    "integrity": "sha256-dd7b0b2974b3357c7fdba0157452177206671ae11d3d0f4ab2867298fe69e468"
+  },
+  "server": {
+    "moduleId": "org.little-games.elbow-room-runtime",
+    "version": "0.1.0"
+  },
+  "players": {
+    "min": 1,
+    "max": 8
+  },
+  "capabilities": {
+    "rendering": [
+      "canvas2d"
+    ],
+    "transports": [
+      "authoritative-ws"
+    ],
+    "agentRoles": [
+      "player",
+      "observer"
+    ]
+  },
+  "tests": {
+    "gameplay": "elbow-room",
+    "unit": "games/elbow-room/dist/test/game.test.js",
+    "players": 2
+  }
+}

@@ -48,8 +48,14 @@ function gameClientDevPlugin(): Plugin {
           if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
           throw error;
         }
-        this.emitFile({ type: 'asset', fileName: `games/${game.name}/client.js`,
-          source: await readFile(`${gamesRoot}${game.name}/dist/client.js`, 'utf8') });
+        // Only ship a client bundle when the build produced one; a native
+        // game without client/client.ts (server-only or mid-port) is skipped.
+        try {
+          const client = await readFile(`${gamesRoot}${game.name}/dist/client.js`, 'utf8');
+          this.emitFile({ type: 'asset', fileName: `games/${game.name}/client.js`, source: client });
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        }
         try {
           this.emitFile({ type: 'asset', fileName: `games/${game.name}/art.svg`, source: await readFile(`${gamesRoot}${game.name}/client/art.svg`, 'utf8') });
         } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }

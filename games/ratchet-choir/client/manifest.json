@@ -1,0 +1,37 @@
+{
+  "manifestVersion": "0.1.0",
+  "id": "org.little-games.ratchet-choir",
+  "version": "0.1.0",
+  "sdkRange": ">=0.1.0 <0.2.0",
+  "title": "Ratchet Choir",
+  "description": "Slide your punch card until every note lines up with its socket.",
+  "client": {
+    "entrypoint": "./client.js",
+    "integrity": "sha256-b1438eb76f1362e626ba9d15e42af537ed4369f3f483771ab0676941aa24a3ed"
+  },
+  "server": {
+    "moduleId": "org.little-games.ratchet-choir-runtime",
+    "version": "0.1.0"
+  },
+  "players": {
+    "min": 1,
+    "max": 8
+  },
+  "capabilities": {
+    "rendering": [
+      "canvas2d"
+    ],
+    "transports": [
+      "authoritative-ws"
+    ],
+    "agentRoles": [
+      "player",
+      "observer"
+    ]
+  },
+  "tests": {
+    "gameplay": "ratchet-choir",
+    "unit": "games/ratchet-choir/dist/test/game.test.js",
+    "players": 2
+  }
+}

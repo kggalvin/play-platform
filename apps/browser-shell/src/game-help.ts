@@ -7,6 +7,8 @@
  * buttons/inputs a player will actually meet; `tips` are scoring or etiquette
  * notes worth knowing before the first round.
  */
+import { DECK_HELP } from '@play-platform/deck-games/help';
+
 export interface GameHelp {
   /** One-line summary of the goal. */
   goal: string;
@@ -21,6 +23,7 @@ export interface GameHelp {
 const H = (goal: string, steps: string[], controls?: string[], tips?: string[]): GameHelp => ({ goal, steps, controls, tips });
 
 export const GAME_HELP: Record<string, GameHelp> = {
+  ...Object.fromEntries(Object.entries(DECK_HELP).map(([slug, help]) => [`org.little-games.${slug}`, help])),
   'org.play.movement': H(
     'Shared grid arena: everyone sees every move in real time. A warm-up space, not a scored game.',
     ['Pick a game and create or join a session.', 'Your avatar appears on a 10x10 grid.', 'Move and watch everyone else move instantly.'],
@@ -143,6 +146,12 @@ export const GAME_HELP: Record<string, GameHelp> = {
     'Witches Brew: stir a cauldron to shape the witch\'s singing voice.',
     ['Pick a game and join a session.', 'The session opens on Morphazoid, the external singing-voice instrument.', 'Stir the cauldron to shape the voice.'],
     ['Solo instrument. Camera and mic are not used.'],
+  ),
+  'org.play.swords-and-wizards': H(
+    "Swords & Wizards: lead a party into a torch-lit 3D dungeon and out-roll the monster band.",
+    ["Pick a class and take a seat (up to 4 heroes): Swordfighters are durable melee bruisers, Wizards are fragile but strike from range 5.", "The host opens the delve: a goblin band and an ogre spawn in the dark.", "Each round every hero moves once (up to their stride) and acts once: click a highlighted square to move, click a monster in range to attack.", "Attacks roll d20 + attack bonus against the target's armor class; hits roll damage dice. All dice are server-rolled and shown in the battle log.", "When every standing hero has gone, the monsters chase and strike, then the next round begins.", "Slay the whole band for victory. If the party falls, the delve is lost."],
+    ["Class picker + Take a seat during muster.", "Host only: Begin the delve.", "In the delve: click your token to show reachable squares, click a square to move, click a monster token to attack; the same actions appear as buttons in the side panel.", "Battle log: every roll, hit and knockout."],
+    ["Swordfighter: HP 24, AC 16, d8+3 melee. Wizard: HP 14, AC 12, d6+2 bolt at range 5.", "Movement is five-foot-square rules: diagonal steps count like straight ones, walls and occupied cells block paths.", "Observers and a dungeon-master agent can watch the board; only seated heroes act."],
   ),
 };
 

@@ -1,0 +1,37 @@
+{
+  "manifestVersion": "0.1.0",
+  "id": "org.little-games.night-council",
+  "version": "0.1.0",
+  "sdkRange": ">=0.1.0 <0.2.0",
+  "title": "Night Council",
+  "description": "Vote on the next move of a shared city walker.",
+  "client": {
+    "entrypoint": "./client.js",
+    "integrity": "sha256-fd970ecc87930ca50f086ec92b5c09bf74e6939b5582203a9ca4c78767bbbfd6"
+  },
+  "server": {
+    "moduleId": "org.little-games.night-council-runtime",
+    "version": "0.1.0"
+  },
+  "players": {
+    "min": 1,
+    "max": 8
+  },
+  "capabilities": {
+    "rendering": [
+      "canvas2d"
+    ],
+    "transports": [
+      "authoritative-ws"
+    ],
+    "agentRoles": [
+      "player",
+      "observer"
+    ]
+  },
+  "tests": {
+    "gameplay": "night-council",
+    "unit": "games/night-council/dist/test/game.test.js",
+    "players": 2
+  }
+}

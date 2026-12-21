@@ -1,0 +1,37 @@
+{
+  "manifestVersion": "0.1.0",
+  "id": "org.little-games.future-post",
+  "version": "0.1.0",
+  "sdkRange": ">=0.1.0 <0.2.0",
+  "title": "Future Post",
+  "description": "Choose a travel time and send a note to an opening in the future.",
+  "client": {
+    "entrypoint": "./client.js",
+    "integrity": "sha256-159b18a9cac2a2984506163fa46c95c4a8fb5011a84a1db08d4a20f83fec0faf"
+  },
+  "server": {
+    "moduleId": "org.little-games.future-post-runtime",
+    "version": "0.1.0"
+  },
+  "players": {
+    "min": 1,
+    "max": 8
+  },
+  "capabilities": {
+    "rendering": [
+      "canvas2d"
+    ],
+    "transports": [
+      "authoritative-ws"
+    ],
+    "agentRoles": [
+      "player",
+      "observer"
+    ]
+  },
+  "tests": {
+    "gameplay": "future-post",
+    "unit": "games/future-post/dist/test/game.test.js",
+    "players": 2
+  }
+}

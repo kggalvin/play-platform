@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "rootDir": ".", "outDir": "dist", "lib": ["ES2022", "DOM"], "allowJs": true, "checkJs": false },
+  "include": ["src/runtime.mjs", "src/client.mjs", "src/rules/**/*.mjs"],
+  "references": [{ "path": "../contracts" }]
+}

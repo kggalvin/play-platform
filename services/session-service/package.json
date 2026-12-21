@@ -9,6 +9,7 @@
     "start": "node dist/src/server.js"
   },
   "dependencies": {
+    "@play-platform/deck-games": "0.1.0",
     "@play-platform/contracts": "0.1.0",
     "@play-platform/game-sdk": "0.1.0",
     "@play-platform/game-runtime": "0.1.0",
@@ -28,8 +29,12 @@
     "@play-platform/games-marionettes": "0.1.0",
     "@play-platform/games-sticky-fingers": "0.1.0",
     "@play-platform/games-green-screen": "0.1.0",
+    "@play-platform/games-swords-and-wizards": "0.1.0",
     "ws": "^8.18.0",
-    "zod": "^3.24.1"
+    "zod": "^3.24.1",
+    "@play-platform/games-gravity-pong": "0.1.0",
+    "@play-platform/games-quantum-maze": "0.1.0",
+    "@play-platform/games-tiny-planet": "0.1.0"
   },
   "devDependencies": {
     "@types/ws": "^8.5.14"

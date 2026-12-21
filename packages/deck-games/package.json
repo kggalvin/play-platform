@@ -1,0 +1,7 @@
+{
+  "name": "@play-platform/deck-games", "version": "0.1.0", "private": true, "type": "module",
+  "main": "./dist/src/runtime.mjs", "types": "./dist/src/runtime.d.mts",
+  "exports": { ".": "./dist/src/runtime.mjs", "./client": "./dist/src/client.mjs", "./help": "./dist/src/help.mjs" },
+  "scripts": { "build": "tsc -b" },
+  "dependencies": { "@play-platform/contracts": "0.1.0" }
+}

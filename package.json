@@ -12,6 +12,7 @@
     "packages/game-sdk",
     "packages/stage-games",
     "packages/hand-games",
+    "packages/deck-games",
     "services/session-service",
     "services/mcp-gateway",
     "apps/browser-shell",

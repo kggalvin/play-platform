@@ -1,0 +1,37 @@
+{
+  "manifestVersion": "0.1.0",
+  "id": "org.little-games.minor-estates",
+  "version": "0.1.0",
+  "sdkRange": ">=0.1.0 <0.2.0",
+  "title": "Minor Estates",
+  "description": "Claim the most dots by moving your flag before the borders freeze.",
+  "client": {
+    "entrypoint": "./client.js",
+    "integrity": "sha256-5ae770b1341c8f74f2397c78700d5ff476e7b6df293bd1083517e84a165999a5"
+  },
+  "server": {
+    "moduleId": "org.little-games.minor-estates-runtime",
+    "version": "0.1.0"
+  },
+  "players": {
+    "min": 1,
+    "max": 8
+  },
+  "capabilities": {
+    "rendering": [
+      "canvas2d"
+    ],
+    "transports": [
+      "authoritative-ws"
+    ],
+    "agentRoles": [
+      "player",
+      "observer"
+    ]
+  },
+  "tests": {
+    "gameplay": "minor-estates",
+    "unit": "games/minor-estates/dist/test/game.test.js",
+    "players": 2
+  }
+}

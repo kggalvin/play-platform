@@ -89,7 +89,7 @@ and commands.
 ## API
 
 Routes below are service-relative. Public URLs are rooted at the platform's own
-virtual host, `https://play-project.videohead.duckdns.org`; the older
+virtual host, `https://play-platform.videohead.duckdns.org`; the older
 `/play-platform` path mount redirects there.
 
 | Method | Route | Purpose |
@@ -204,7 +204,27 @@ when a game's rules change). Stage games and hand games additionally expose
 the guide inside a session: the stage client renders the engine's per-format
 instructions via a "How to play" toggle, and the hand-games client renders a
 built-in disclosure. Games without a guide entry fall back to manifest copy
-only.
+only. Guide copy follows the upstream Game Deck one-liners
+(https://kggalvin.github.io/gamebrain/playtest/) plus the platform runtime.
+
+## Agent chat panel
+
+The session sidebar carries an agent chat panel
+(`apps/browser-shell/src/AgentChatPanel.tsx`). It talks to the gateway's
+OpenAI-compatible `/v1` surface (ADR-007), which proxies completions to
+LiteLLM and executes the `play.tools` catalog itself — so an agent here can
+join the session, read state, submit actions, message players, and (with an
+operator token) administer and narrate, exactly what the same bearer token
+could do over MCP.
+
+Connection settings (gateway token, model, base URL) live in
+`apps/browser-shell/src/agent-settings.ts`, stored in `sessionStorage` only.
+The token is the platform bearer (`GATEWAY_API_TOKEN`, or the operator
+credential for admin and DM tools); it never lands in a URL or log. The base
+URL defaults to the page origin because `/v1` is routed to the gateway on the
+same host. Streaming is not supported by `/v1`; each turn is one
+request/response, and tool executions the gateway ran come back in
+`play_platform.tools_executed` and render as activity lines.
 
 ## Agent surfaces
 
@@ -235,7 +255,7 @@ unexecuted for the client to run. Streaming is refused rather than silently
 downgraded, and the tool loop is bounded.
 
 ```sh
-curl -X POST https://play-project.videohead.duckdns.org/v1/chat/completions \
+curl -X POST https://play-platform.videohead.duckdns.org/v1/chat/completions \
   -H "authorization: Bearer $GATEWAY_API_TOKEN" -H 'content-type: application/json' \
   -d '{"messages":[{"role":"user","content":"Which games are on this platform?"}]}'
 ```
