@@ -4,6 +4,7 @@ import type { Envelope, Persona, PluginManifest } from '@play-platform/contracts
 import { AuthoritativeActionBridge, LoopbackTransport, PluginHost, type GamePlugin } from '@play-platform/game-sdk';
 import { HomeScreen } from './HomeScreen.js';
 import { SessionMedia } from './SessionMedia.js';
+import { SessionGameMedia } from './game-media.js';
 import { LoginScreen } from './LoginScreen.js';
 import { PersonaAvatar } from './PersonaAvatar.js';
 import { loadStoredPersona } from './persona.js';
@@ -41,6 +42,7 @@ export function App(): JSX.Element {
   const [statusLine, setStatusLine] = useState('');
 
   const clientRef = useRef<SessionClient | null>(null);
+  const [gameMedia] = useState(() => new SessionGameMedia());
   const hostRef = useRef<PluginHost | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const gamesRef = useRef<PluginManifest[]>([]);
@@ -95,7 +97,7 @@ export function App(): JSX.Element {
     });
     const bridge = new AuthoritativeActionBridge(client.sessionIdOf(), client.currentGameInstanceId(), transport);
     const host = new PluginHost(client.sessionIdOf(), () => instanceId, mountRef.current, bridge,
-      { participantId: client.participantId, role: client.role });
+      { participantId: client.participantId, role: client.role, media: gameMedia });
     if (client.latestSnapshot?.gameInstanceId === instanceId) host.latestSnapshot = client.latestSnapshot;
 
     const offEvent = client.on((e) => {
@@ -367,7 +369,7 @@ export function App(): JSX.Element {
             ))}
           </ul>
           <h3 style={styles.sideH}>Media</h3>
-          <SessionMedia url={session.mediaUrl} token={session.mediaToken} participants={participants} />
+          <SessionMedia url={session.mediaUrl} token={session.mediaToken} participants={participants} gameMedia={gameMedia} />
           <p style={styles.muted}>Status: {statusLine || '—'}</p>
         </aside>
         <section style={styles.gamePane}>

@@ -60,6 +60,8 @@ export interface DurableStore {
   addParticipant(p: ParticipantRecord): Promise<void>;
   getParticipant(participantId: ParticipantId): Promise<ParticipantRecord | undefined>;
   listParticipants(sessionId: SessionId): Promise<ParticipantRecord[]>;
+  /** Administration: drops the participant record (kick path, ADR-010). */
+  removeParticipant(participantId: ParticipantId): Promise<void>;
   addInvite(sessionId: SessionId, token: string, role: ParticipantRole, maxUses?: number): Promise<void>;
   /**
    * Redeems an invite: returns its role when under the use cap, undefined
@@ -131,6 +133,10 @@ export class MemoryDurableStore implements DurableStore {
 
   async listParticipants(sessionId: SessionId): Promise<ParticipantRecord[]> {
     return [...this.participants.values()].filter((p) => p.sessionId === sessionId);
+  }
+
+  async removeParticipant(participantId: ParticipantId): Promise<void> {
+    this.participants.delete(participantId);
   }
 
   async addInvite(sessionId: SessionId, token: string, role: ParticipantRole, maxUses = 1): Promise<void> {

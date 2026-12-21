@@ -53,7 +53,7 @@ export function validateGameCard(value: unknown): { ok: boolean; errors: string[
  * registration rejects aspirational capabilities instead of advertising them
  * to agents and the homepage.
  */
-export const GAME_RENDERING_MODES = ['dom', 'canvas', 'webgl'] as const;
+export const GAME_RENDERING_MODES = ['dom', 'canvas2d', 'webgl'] as const;
 export const GAME_TRANSPORTS = ['authoritative-ws'] as const;
 export const GAME_AGENT_ROLES = ['player', 'observer', 'dungeon-master'] as const;
 /** Every published game is authoritative-server; no client-authority transport exists. */
@@ -62,7 +62,7 @@ export const REQUIRED_GAME_TRANSPORT = 'authoritative-ws' as const;
 export const GAME_TEST_SELECTOR_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
- * Tests a game must ship before it can be published (ADR-011). The manifest
+ * Tests a game must ship before it can be published (ADR-009). The manifest
  * names them so the acceptance gate is discoverable from the catalog rather
  * than from tribal knowledge: `gameplay` is the Playwright selector accepted
  * by `npm run test:gameplay -- <selector>`, `unit` is the authoritative
@@ -160,6 +160,7 @@ export interface GameSnapshot {
 }
 
 export interface GameContext {
+  readonly media?: GameMedia;
   readonly sessionId: SessionId;
   readonly gameInstanceId: GameInstanceId;
   readonly participantId?: ParticipantId;
@@ -168,6 +169,18 @@ export interface GameContext {
   submitAction(action: GameAction): Promise<ActionReceipt>;
   getSnapshot(): Promise<GameSnapshot>;
   onSnapshot(fn: (s: GameSnapshot) => void): () => void;
+}
+
+export interface GameMediaTrack {
+  participantId: ParticipantId;
+  track: MediaStreamTrack;
+  local: boolean;
+}
+
+export interface GameMedia {
+  tracks(): readonly GameMediaTrack[];
+  onChange(listener: () => void): () => void;
+  claimAudioPlayback?(): () => void;
 }
 
 export interface GamePlugin {

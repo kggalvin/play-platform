@@ -15,6 +15,11 @@ const cases = {
   'sherlock-hmmms': { game: 'org.little-games.sherlock-hmmms', run: sherlock },
   'over-your-shoulder': { game: 'org.little-games.over-your-shoulder', run: shoulder },
   chatbots: { game: 'org.little-games.chatbots', run: chatbots },
+  semantic: { game: 'org.little-games.semantic', run: semantic },
+  'pirate-choir': { game: 'org.little-games.pirate-choir', run: pirate },
+  'borrowed-voices': { game: 'org.little-games.borrowed-voices', run: borrowed },
+  marionettes: { game: 'org.little-games.marionettes', run: fixture => handGame(fixture, 'marionettes') },
+  'sticky-fingers': { game: 'org.little-games.sticky-fingers', run: fixture => handGame(fixture, 'sticky-fingers') },
   media: { game: 'org.little-games.dunno', run: media },
 };
 const args = process.argv.slice(2);
@@ -87,6 +92,103 @@ async function sessionInfo(page, session) {
   const response = await page.request.get(`${base}/api/session/${session.sessionId}`);
   assert.equal(response.status(), 200);
   return response.json();
+}
+
+async function handGame({ host, guest, privateFrames, session }, slug) {
+  const puppets = slug === 'marionettes';
+  const root = `[data-game="${slug}"]`;
+  const workers = [];
+  host.on('worker', worker => workers.push(worker));
+  await host.evaluate(() => {
+    const Original = window.AudioContext;
+    window.__handAudio = [];
+    window.AudioContext = class extends Original {
+      constructor(...args) { super(...args); window.__handAudio.push(this); }
+    };
+  });
+  for (const page of [host, guest]) await page.getByRole('button', { name: 'Join stage', exact: true }).click();
+  for (const page of [host, guest]) {
+    await page.getByText('2 players on stage', { exact: true }).waitFor();
+    await page.locator(`${root} canvas[data-hands="2"]`).waitFor();
+  }
+  const initial = structuredClone(privateFrames.at(-1));
+  const ids = Object.keys(initial.players);
+  assert.equal(ids.length, 2);
+  const canvas = host.locator(`${root} canvas`);
+  const box = await canvas.boundingBox();
+  assert.ok(box);
+  const yFraction = (puppets ? 200 : 300) / (puppets ? 1200 : 700);
+  await host.mouse.move(box.x + box.width * .124, box.y + box.height * yFraction);
+  await host.mouse.down();
+  await host.mouse.move(box.x + box.width * .21, box.y + box.height * (yFraction + .04), { steps: 8 });
+  await host.mouse.up();
+  await guest.waitForFunction(selector => Number(document.querySelector(selector)?.dataset.revision) > 2, root);
+  const moved = structuredClone(privateFrames.at(-1));
+  assert.notDeepEqual(moved.players[ids[0]].hands, initial.players[ids[0]].hands);
+  assert.deepEqual(moved.players[ids[1]].hands, initial.players[ids[1]].hands, 'Guest hand was not changed by host drag');
+  await host.getByRole('button', { name: 'Two hands', exact: true }).click();
+  await guest.locator(`${root} canvas[data-hands="3"]`).waitFor();
+  await guest.getByRole('button', { name: 'Two hands', exact: true }).click();
+  await host.locator(`${root} canvas[data-hands="4"]`).waitFor();
+  if (puppets) {
+    const revision = Number(await guest.locator(root).getAttribute('data-revision'));
+    await host.getByLabel('Puppet costume').selectOption('3');
+    await guest.waitForFunction(({ selector, revision }) => Number(document.querySelector(selector)?.dataset.revision) > revision, { selector: root, revision });
+    assert.equal(privateFrames.at(-1).players[ids[0]].costume, 3);
+    assert.equal(privateFrames.at(-1).players[ids[1]].costume, 0);
+  } else {
+    await host.getByRole('button', { name: 'Sound on', exact: true }).click();
+    await host.getByRole('button', { name: 'Sound off', exact: true }).waitFor();
+    assert.equal(await host.evaluate(() => window.__handAudio[0]?.state), 'running');
+    await host.getByLabel('String voice').selectOption('reed');
+    await guest.waitForFunction(selector => document.querySelector(selector)?.value === 'reed', 'select[aria-label="String voice"]');
+    const revision = Number(await guest.locator(root).getAttribute('data-revision'));
+    await guest.getByRole('button', { name: 'Pluck 3', exact: true }).click();
+    for (const page of [host, guest]) await page.waitForFunction(({ selector, revision }) => Number(document.querySelector(selector)?.dataset.revision) > revision, { selector: root, revision });
+    assert.equal(privateFrames.at(-1).pluck.finger, 2);
+    assert.equal(privateFrames.at(-1).pluck.seq, 1);
+  }
+  for (const [name, page] of [['desktop', host], ['mobile', guest]]) {
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    assert.ok(await page.locator(`${root} canvas`).evaluate(element => {
+      const pixels = element.getContext('2d').getImageData(0, 0, element.width, element.height).data;
+      let colored = 0;
+      for (let offset = 0; offset < pixels.length; offset += 4) if (pixels[offset] > 80 || pixels[offset + 1] > 100) colored++;
+      return colored > 300;
+    }));
+    await page.screenshot({ path: `${artifacts}/${slug}-${name}.png`, fullPage: true });
+  }
+  const assetFailures = [];
+  host.on('response', response => {
+    if (response.url().includes('/tracking/') && response.status() >= 400) assetFailures.push(response.url());
+  });
+  await host.locator('[data-media-connected="true"]').waitFor();
+  await host.getByRole('button', { name: 'Turn camera on', exact: true }).click();
+  await host.waitForFunction(() => [...document.querySelectorAll('video')].some(video => video.videoWidth > 0));
+  await host.getByRole('button', { name: 'Track hands', exact: true }).click();
+  await host.getByText('No hands detected', { exact: true }).waitFor({ timeout: 60000 });
+  assert.ok(workers.length > 0, 'Real local hand worker loaded');
+  assert.deepEqual(assetFailures, []);
+  const firstWorkerClosed = new Promise(resolve => workers.at(-1).once('close', resolve));
+  await host.getByRole('button', { name: 'Manual controls', exact: true }).click();
+  await firstWorkerClosed;
+  await guest.locator(`${root} canvas[data-hands="4"]`).waitFor();
+  workers.length = 0;
+  await host.getByRole('button', { name: 'Track hands', exact: true }).click();
+  await host.getByText('No hands detected', { exact: true }).waitFor({ timeout: 60000 });
+  const closingWorkers = workers.map(worker => new Promise(resolve => worker.once('close', resolve)));
+  const before = await sessionInfo(host, session);
+  await host.getByLabel('Switch game').selectOption('org.little-games.dunno');
+  await waitForGame(host, 'org.little-games.dunno');
+  await waitForGame(guest, 'org.little-games.dunno');
+  await Promise.all(closingWorkers);
+  assert.equal(await host.locator(root).count(), 0);
+  assert.equal(await guest.locator(root).count(), 0);
+  if (!puppets) await host.waitForFunction(() => window.__handAudio.every(context => context.state === 'closed'));
+  assert.equal((await sessionInfo(host, session)).mediaRoomId, before.mediaRoomId);
+  assert.equal(await host.getByRole('button', { name: 'Turn camera off', exact: true }).count(), 1, 'Game disposal leaves session camera enabled');
+  await host.getByRole('button', { name: 'Turn camera off', exact: true }).click();
+  console.log(`PASS ${slug}: shared drag, actor ownership, two hands, ${puppets ? 'costumes' : 'synthesis and plucks'}, pixels, worker startup and switch disposal`);
 }
 
 async function takeSeats(host, guest, scoresLabel) {
@@ -446,4 +548,110 @@ async function chatbots({ host, guest, privateFrames }) {
   await guest.getByText(/Transmission 1/).waitFor();
   assert.ok(privateFrames.at(-1).frame.show.finished);
   console.log('PASS Chatbots: six native performance acts, human offers, sealed vote and closing credits');
+}
+
+async function semantic({ host, guest }) {
+  await host.getByLabel('Your line', { exact: true }).fill('We found the moon in the river.');
+  await host.getByRole('button', { name: 'Send line', exact: true }).click();
+  for (const page of [host, guest]) await page.locator('[data-cue]').filter({ hasText: 'live | wonder | tell | discovery' }).waitFor();
+  assert.equal(await guest.getByRole('button', { name: 'Refine cue', exact: true }).count(), 0);
+  await host.getByRole('button', { name: 'Hold', exact: true }).click();
+  await guest.locator('[data-cue]').filter({ hasText: 'hold | wonder' }).waitFor();
+  await guest.getByLabel('Your line', { exact: true }).fill('Calm and gentle.');
+  await guest.getByRole('button', { name: 'Send line', exact: true }).click();
+  await host.getByLabel('Shared lines').getByText(/Calm and gentle/).waitFor();
+  assert.ok((await host.locator('[data-cue]').innerText()).includes('hold | wonder'));
+  await host.getByRole('button', { name: 'Live', exact: true }).click();
+  await guest.locator('[data-cue]').filter({ hasText: 'live | calm' }).waitFor();
+  await guest.getByLabel('tone', { exact: true }).selectOption('joy');
+  await guest.getByRole('button', { name: 'Refine cue', exact: true }).click();
+  await host.locator('[data-cue]').filter({ hasText: 'live | joy' }).waitFor();
+  await guest.locator('[data-cue]').filter({ hasText: 'live | joy' }).waitFor();
+  for (const page of [host, guest]) {
+    await page.getByRole('button', { name: 'Tones on', exact: true }).click();
+    await page.getByRole('button', { name: 'Tones off', exact: true }).waitFor();
+    assert.ok(await page.locator('[data-game="semantic"] canvas').evaluate(canvas => {
+      const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      return pixels.some((value, index) => index % 4 === 3 && value > 0);
+    }));
+  }
+  await host.getByRole('button', { name: 'Blackout', exact: true }).click();
+  await guest.locator('[data-cue]').filter({ hasText: 'blackout' }).waitFor();
+  assert.equal(await guest.locator('canvas').evaluate(canvas => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(value => value !== 0)), false);
+  await host.getByRole('button', { name: 'Clear lines', exact: true }).click();
+  await guest.waitForFunction(() => document.querySelector('[aria-label="Shared lines"]')?.childElementCount === 0);
+  for (const [name, page] of [['desktop', host], ['mobile', guest]]) {
+    await page.getByRole('button', { name: 'Tones off', exact: true }).click();
+    await page.getByRole('button', { name: 'Tones on', exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.screenshot({ path: `${artifacts}/semantic-${name}.png`, fullPage: true });
+  }
+  console.log('PASS Semantic: shared cues, held queue, author refinement, canvas pixels, sound activation, blackout and clear');
+}
+
+async function pirate({ host, guest, privateFrames }) {
+  const slug = 'pirate-choir';
+  await openStage(host, guest, slug);
+  for (const page of [host, guest]) {
+    await page.getByRole('button', { name: 'Sound on', exact: true }).click();
+    await page.getByRole('button', { name: 'Sound off', exact: true }).waitFor();
+  }
+  for (let phrase = 0; phrase < 4; phrase++) {
+    await stagePhase(host, slug, 'conduct'); await stagePhase(guest, slug, 'conduct');
+    const hostCalling = await host.locator('[data-do="submit"]:enabled').count() > 0;
+    const caller = hostCalling ? host : guest;
+    const listener = hostCalling ? guest : host;
+    await caller.locator('[data-do="submit"]').first().click();
+    await stagePhase(listener, slug, 'listen');
+    await listener.locator('[data-do="repeat"]').click();
+    await listener.locator('[data-do="submit"]').first().click();
+    await stagePhase(host, slug, 'remix'); await stagePhase(guest, slug, 'remix');
+    assert.ok(privateFrames.at(-1).frame.show.musicCue.length === 4);
+    await host.locator('[data-do="cut"]').click();
+  }
+  await host.getByRole('button', { name: 'Back to lobby', exact: true }).waitFor();
+  await stagePhase(guest, slug, 'encore');
+  assert.ok(privateFrames.at(-1).frame.show.finished);
+  for (const page of [host, guest]) {
+    await page.getByRole('button', { name: 'Sound off', exact: true }).click();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  }
+  console.log('PASS Pirate Choir: two players, synth unlock/replay, four phrases, echoes, baton rotation and final scores');
+}
+
+async function borrowed({ host, guest, privateFrames }) {
+  const slug = 'borrowed-voices';
+  await openStage(host, guest, slug);
+  for (const page of [host, guest]) {
+    await page.locator('[data-media-connected="true"]').waitFor();
+    await page.getByRole('button', { name: 'Unmute microphone', exact: true }).click();
+    await page.getByRole('button', { name: 'Mute microphone', exact: true }).waitFor();
+  }
+  for (const page of [host, guest]) {
+    await page.locator('audio').waitFor({ state: 'attached' });
+    await page.getByRole('button', { name: 'Enable mix', exact: true }).click();
+    await page.getByRole('button', { name: 'Disable mix', exact: true }).waitFor();
+    await page.waitForFunction(() => [...document.querySelectorAll('audio')].every(audio => audio.muted));
+    await page.getByRole('button', { name: 'Test tone', exact: true }).click();
+  }
+  await host.getByLabel('Voice effect', { exact: true }).selectOption('1');
+  await guest.getByLabel('Voice channels').getByText(/High/).waitFor();
+  await host.locator('[data-do="cut"]').click();
+  await stagePhase(guest, slug, 'trade');
+  await guest.getByLabel('Voice effect', { exact: true }).selectOption('5');
+  await host.getByLabel('Voice channels').getByText(/Echo/).waitFor();
+  await host.locator('[data-do="cut"]').click();
+  await stagePhase(guest, slug, 'takeover');
+  assert.equal(await guest.getByLabel('Voice effect', { exact: true }).isDisabled(), true);
+  await host.locator('[data-do="cut"]').click();
+  await stagePhase(guest, slug, 'duet');
+  assert.equal(await guest.getByLabel('Wet mix', { exact: true }).isDisabled(), true);
+  await host.locator('[data-do="cut"]').click();
+  await stagePhase(guest, slug, 'coda');
+  assert.ok(privateFrames.at(-1).frame.show.finished);
+  for (const page of [host, guest]) {
+    await page.waitForFunction(() => [...document.querySelectorAll('audio')].every(audio => !audio.muted));
+    await page.getByRole('button', { name: 'Mute microphone', exact: true }).click();
+  }
+  console.log('PASS Borrowed Voices: session microphones, opted-in DSP, effect ownership, four sections, dry playback restored');
 }

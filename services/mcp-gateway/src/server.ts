@@ -23,6 +23,12 @@ export interface GatewayOptions {
   tts?: import('./tts.js').TtsRegistry;
   /** Default TTS provider id when a request omits a binding. */
   ttsDefaultProvider?: string;
+  /**
+   * Optional OpenAI-compatible agent surface (ADR-007). When present the
+   * gateway serves /v1/chat/completions, /v1/models and /v1/tools with the
+   * same bearer auth and the same scoped tool catalog as /mcp.
+   */
+  chat?: import('./chat.js').ChatService;
 }
 
 function buildMcpServer(opts: GatewayOptions, participant: BridgeParticipant): McpServer {
@@ -70,6 +76,30 @@ export function createGatewayHttpServer(opts: GatewayOptions) {
       return;
     }
 
+    // OpenAI-compatible agent surface (ADR-007): same bearer auth as /mcp.
+    const path = (req.url ?? '/').split('?')[0]!.replace(/\/$/, '') || '/';
+    if (path.startsWith('/v1')) {
+      const caller = token ? await opts.authenticate(token) : null;
+      if (!caller) {
+        res.writeHead(401, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'unauthorized', type: 'invalid_request_error' } }));
+        return;
+      }
+      const { handleChatRequest } = await import('./chat.js');
+      const claimed = await handleChatRequest({
+        ...(opts.chat ? { chat: opts.chat } : {}),
+        bridge: opts.bridge,
+        participant: caller,
+        req,
+        res,
+        path,
+      });
+      if (claimed) return;
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'not_found', type: 'invalid_request_error' } }));
+      return;
+    }
+
     if (req.url !== '/mcp' && req.url !== '/mcp/') {
       res.writeHead(404, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: 'not_found' }));
@@ -81,7 +111,6 @@ export function createGatewayHttpServer(opts: GatewayOptions) {
       res.end(JSON.stringify({ error: 'unauthorized' }));
       return;
     }
-
     const server = buildMcpServer(opts, participant);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {

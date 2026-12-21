@@ -11,6 +11,7 @@
     "packages/game-runtime",
     "packages/game-sdk",
     "packages/stage-games",
+    "packages/hand-games",
     "services/session-service",
     "services/mcp-gateway",
     "apps/browser-shell",

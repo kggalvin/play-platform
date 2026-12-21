@@ -22,12 +22,16 @@
       "canvas2d"
     ],
     "transports": [
-      "authoritative-ws",
-      "p2p-webrtc-demo"
+      "authoritative-ws"
     ],
     "agentRoles": [
       "player",
       "observer"
     ]
+  },
+  "tests": {
+    "gameplay": "movement",
+    "unit": "games/movement/dist/test/movement.test.js",
+    "players": 2
   }
 }

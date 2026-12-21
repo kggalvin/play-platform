@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Play Platform Admin</title>
+<style>
+  :root {
+    --bg: #14171c;
+    --panel: #1d222a;
+    --panel-2: #232a34;
+    --text: #e8ecf1;
+    --muted: #9aa5b1;
+    --accent: #4cc38a;
+    --warn: #e5534b;
+    --line: #2e3742;
+    --radius: 6px;
+    font-size: 15px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-bottom: 1px solid var(--line);
+    background: var(--panel);
+  }
+  header h1 { font-size: 1.05rem; margin: 0; font-weight: 600; letter-spacing: 0.01em; }
+  header .sub { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+  main { max-width: 1080px; margin: 0 auto; padding: 20px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+  input, select, button {
+    font: inherit; color: var(--text); background: var(--panel-2);
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px;
+  }
+  input:focus, select:focus { outline: 1px solid var(--accent); }
+  input[type="password"] { min-width: 260px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.danger { color: var(--warn); }
+  button.danger:hover { border-color: var(--warn); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .status-line { color: var(--muted); font-size: 0.85rem; min-height: 1.2em; }
+  .status-line.error { color: var(--warn); }
+  .status-line.ok { color: var(--accent); }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); margin-bottom: 14px; overflow: hidden;
+  }
+  .card-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding: 12px 14px; cursor: pointer; gap: 10px; flex-wrap: wrap;
+  }
+  .card-head .id { font-family: ui-monospace, Consolas, monospace; font-size: 0.85rem; color: var(--muted); }
+  .card-head .game { font-weight: 600; }
+  .card-body { border-top: 1px solid var(--line); padding: 12px 14px; display: none; }
+  .card.open .card-body { display: block; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .role-tag { font-size: 0.75rem; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+  .role-tag.host { color: var(--accent); border-color: var(--accent); }
+  .role-tag.agent { color: #d2a8ff; border-color: #d2a8ff; }
+  .notice-form { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+  .notice-form input[type="text"] { flex: 1; min-width: 200px; }
+  .kv { color: var(--muted); font-size: 0.85rem; margin-bottom: 8px; font-family: ui-monospace, Consolas, monospace; }
+  .empty { color: var(--muted); padding: 30px; text-align: center; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Play Platform Admin</h1>
+    <div class="sub">operator surface &mdash; sessions, status, kick, notices</div>
+  </div>
+  <div class="toolbar">
+    <input id="token" type="password" placeholder="Operator token" autocomplete="off">
+    <button id="refresh">Refresh</button>
+    <label class="status-line" style="display:flex;gap:6px;align-items:center;margin:0;">
+      <input id="auto" type="checkbox" checked style="padding:0;width:14px;height:14px;"> auto
+    </label>
+  </div>
+</header>
+<main>
+  <div id="status" class="status-line"></div>
+  <div id="sessions"></div>
+</main>
+<script>
+'use strict';
+// Same prefix rule as the shell: production serves under /play-platform.
+const BASE = location.pathname.startsWith('/play-platform') ? '/play-platform' : '';
+const api = path => `${BASE}/api/admin${path}`;
+
+const $ = id => document.getElementById(id);
+const tokenInput = $('token');
+tokenInput.value = sessionStorage.getItem('pp-admin-token') ?? '';
+const enc = encodeURIComponent;
+
+function setStatus(msg, kind) {
+  const el = $('status');
+  el.textContent = msg ?? '';
+  el.className = 'status-line' + (kind ? ' ' + kind : '');
+}
+
+async function call(path, init = {}) {
+  const token = tokenInput.value.trim();
+  sessionStorage.setItem('pp-admin-token', token);
+  const res = await fetch(api(path), {
+    ...init,
+    headers: {
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(init.body ? { 'content-type': 'application/json' } : {}),
+    },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(body.message || body.error || `HTTP ${res.status}`), { status: res.status, body });
+  return body;
+}
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function roleTag(p) {
+  const tag = el('span', 'role-tag' + (p.role === 'host' ? ' host' : ''), p.role);
+  if (p.kind === 'agent') { tag.classList.add('agent'); tag.textContent += ' agent'; }
+  return tag;
+}
+
+function noticeForm(sessionId) {
+  const form = el('div', 'notice-form');
+  const kind = el('select');
+  for (const [value, label] of [['message', 'message'], ['dm-broadcast', 'dm broadcast'], ['phase', 'phase']]) {
+    const opt = el('option', '', label);
+    opt.value = value;
+    kind.append(opt);
+  }
+  const text = el('input', '');
+  text.type = 'text';
+  text.placeholder = 'message or phase label';
+  const send = el('button', '', 'Send');
+  const feedback = el('span', 'status-line');
+  send.addEventListener('click', async () => {
+    const body = kind.value === 'phase'
+      ? { kind: 'phase', phase: text.value.trim() }
+      : { kind: kind.value, message: text.value.trim() };
+    send.disabled = true;
+    try {
+      await call(`/session/${enc(sessionId)}/notice`, { method: 'POST', body: JSON.stringify(body) });
+      feedback.textContent = 'delivered';
+      feedback.className = 'status-line ok';
+      text.value = '';
+    } catch (err) {
+      feedback.textContent = err.message;
+      feedback.className = 'status-line error';
+    } finally {
+      send.disabled = false;
+    }
+  });
+  form.append(kind, text, send, feedback);
+  return form;
+}
+
+function sessionCard(row) {
+  const card = el('div', 'card');
+  const head = el('div', 'card-head');
+  const left = el('div');
+  left.append(
+    el('span', 'game', row.currentGameId),
+    document.createTextNode(' '),
+    el('span', 'id', row.sessionId),
+  );
+  const right = el('div', 'id', `${row.participants} participant${row.participants === 1 ? '' : 's'} \u00b7 ${new Date(row.createdAt).toLocaleTimeString()}`);
+  head.append(left, right);
+  head.addEventListener('click', () => card.classList.toggle('open'));
+
+  const body = el('div', 'card-body');
+  const kv = el('div', 'kv');
+  body.append(kv, el('div', 'id', 'loading\u2026'), noticeForm(row.sessionId));
+  card.append(head, body);
+
+  head.addEventListener('dblclick', async () => {
+    // Expand once to fetch detail.
+    card.classList.add('open');
+    await loadDetail();
+  });
+
+  async function loadDetail() {
+    const detailSlot = body.querySelector('.id');
+    try {
+      const d = await call(`/session/${enc(row.sessionId)}`);
+      kv.textContent = `room ${d.mediaRoomId} \u00b7 instance ${d.gameInstanceId} \u00b7 epoch ${d.switchEpoch}`;
+      detailSlot.replaceWith(buildTable(d));
+    } catch (err) {
+      detailSlot.textContent = err.message;
+    }
+  }
+
+  head.addEventListener('click', () => {
+    if (card.classList.contains('open') && !body.dataset.loaded) {
+      body.dataset.loaded = '1';
+      void loadDetail();
+    }
+  });
+  return card;
+}
+
+function buildTable(d) {
+  const table = el('table');
+  const thead = el('thead');
+  const hr = el('tr');
+  for (const h of ['participant', 'role', 'persona', '']) hr.append(el('th', '', h));
+  thead.append(hr);
+  table.append(thead);
+  const tbody = el('tbody');
+  for (const p of d.participants) {
+    const tr = el('tr');
+    tr.append(el('td', 'id', p.participantId));
+    const roleCell = el('td');
+    roleCell.append(roleTag(p));
+    tr.append(roleCell);
+    tr.append(el('td', '', p.persona ? `${p.persona.displayName} ${p.persona.icon ?? ''}`.trim() : ''));
+    const actionCell = el('td');
+    if (p.participantId !== d.hostParticipantId) {
+      const kick = el('button', 'danger', 'kick');
+      kick.addEventListener('click', async () => {
+        if (!confirm(`Kick ${p.participantId}? They must be re-invited to return.`)) return;
+        kick.disabled = true;
+        try {
+          await call(`/session/${enc(d.sessionId)}/kick`, { method: 'POST', body: JSON.stringify({ participantId: p.participantId }) });
+          await refresh();
+        } catch (err) {
+          setStatus(`kick failed: ${err.message}`, 'error');
+          kick.disabled = false;
+        }
+      });
+      actionCell.append(kick);
+    }
+    tr.append(actionCell);
+    tbody.append(tr);
+  }
+  table.append(tbody);
+  return table;
+}
+
+let refreshing = false;
+async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const data = await call('/sessions');
+    const slot = $('sessions');
+    slot.replaceChildren();
+    if (!data.sessions.length) {
+      slot.append(el('div', 'empty', 'No live sessions.'));
+    } else {
+      for (const row of data.sessions) slot.append(sessionCard(row));
+    }
+    setStatus(`updated ${new Date().toLocaleTimeString()} \u00b7 ${data.sessions.length} session${data.sessions.length === 1 ? '' : 's'}`, 'ok');
+  } catch (err) {
+    if (err.status === 503) setStatus('administration disabled: no operator token configured on the server', 'error');
+    else if (err.status === 401) setStatus('unauthorized: check the operator token', 'error');
+    else setStatus(err.message, 'error');
+  } finally {
+    refreshing = false;
+  }
+}
+
+$('refresh').addEventListener('click', refresh);
+tokenInput.addEventListener('change', refresh);
+setInterval(() => { if ($('auto').checked && tokenInput.value.trim()) void refresh(); }, 5000);
+if (tokenInput.value.trim()) void refresh();
+else setStatus('enter the operator token to begin');
+</script>
+</body>
+</html>

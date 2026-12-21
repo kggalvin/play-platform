@@ -8,7 +8,7 @@
  * MCP token, never from tool arguments.
  */
 import { z } from 'zod';
-import { MCP_TOOLS, type McpToolName } from '@play-platform/contracts';
+import { GAME_CARD_DESCRIPTION_MAX, GAME_CARD_TITLE_MAX, MCP_TOOLS, type McpToolName } from '@play-platform/contracts';
 
 // ---------------------------------------------------------------------------
 // Bridge interface the gateway depends on (implemented by session service)
@@ -42,6 +42,7 @@ export interface PlatformBridge {
   requestSwitch(sessionId: string, participant: BridgeParticipant, targetGameId: string, reason: string): Promise<{ requested: boolean; error?: string }>;
   // --- Operator/admin surface (ADR-010); only operator-scoped tokens reach it.
   getRequirements?(): Promise<unknown>;
+  createGame?(input: { directory: string; title: string; description: string }): Promise<{ created?: unknown; error?: string }>;
   registerGame?(directory: string): Promise<{ game?: unknown; error?: string }>;
   reloadCatalog?(): Promise<{ games?: string[]; problems?: { directory: string; reason: string }[] }>;
   listSessions?(): Promise<{ sessionId: string; currentGameId: string; participants: number; createdAt: string }[]>;
@@ -75,6 +76,11 @@ export const toolSchemas = {
   play_orchestrator_request_switch: z.object({ sessionId: z.string(), targetGameId: z.string(), reason: z.string() }),
   // Operator/admin tools (game.admin scope; operator credential only).
   play_admin_get_requirements: z.object({}),
+  play_admin_create_game: z.object({
+    directory: z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/),
+    title: z.string().min(1).max(GAME_CARD_TITLE_MAX),
+    description: z.string().min(1).max(GAME_CARD_DESCRIPTION_MAX),
+  }),
   play_admin_register_game: z.object({ directory: z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/) }),
   play_admin_reload_catalog: z.object({}),
   play_admin_list_sessions: z.object({}),
@@ -85,9 +91,36 @@ export const toolSchemas = {
   play_dm_set_phase: z.object({ sessionId: z.string(), phase: z.string().min(1).max(64), note: z.string().max(500).optional() }),
 } as const satisfies Record<McpToolName, z.ZodTypeAny>;
 
+/**
+ * Agent-facing descriptions. The tool list is how an agent discovers what it
+ * may do, so each entry states the capability and its limits rather than
+ * repeating the tool name.
+ */
+const TOOL_DESCRIPTIONS: Record<McpToolName, string> = {
+  play_session_get: 'Read a session: current game, game instance and media room.',
+  play_session_join: 'Join a session as an agent participant using an invite token. Role comes from the invite, not the request.',
+  play_session_leave: 'Leave the session this token is joined to and release its seat.',
+  play_game_list: 'List published games with their versions and the agent roles each accepts.',
+  play_game_get_capabilities: 'Read the active game manifest: rendering, transports, agent roles and player limits.',
+  play_game_get_state: 'Read the authoritative snapshot, optionally only changes after sinceRevision.',
+  play_game_submit_action: 'Submit one game action for server validation. Identity comes from the token; actionId makes retries idempotent.',
+  play_agent_send_message: 'Send participant-visible text to the session, or a private note to the orchestrator. Never changes game state.',
+  play_orchestrator_propose_event: 'Propose a game event for the host to accept or refuse. Proposing is not applying.',
+  play_orchestrator_request_switch: 'Request a switch to another published game. Host approval is still required.',
+  play_admin_get_requirements: 'Read the game registration requirements plus the current per-game publication-gate report.',
+  play_admin_create_game: 'Create a new game directory from the platform starter, already passing the publication gate. Supply only a name and Game Card copy.',
+  play_admin_register_game: 'Publish one staged game directory into the live catalog so it appears on the homepage.',
+  play_admin_reload_catalog: 'Rescan the games tree with the same strict checks and report per-directory problems.',
+  play_admin_list_sessions: 'List live sessions with their current game and participant counts.',
+  play_admin_session_status: 'Read one session in detail, including its participant roster.',
+  play_admin_kick_participant: 'Revoke a participant token and drop its connection. The host cannot be kicked.',
+  play_dm_broadcast: 'Narrate to every participant as dungeon master. Delivery only; authoritative state is unchanged.',
+  play_dm_set_phase: 'Announce a narrative phase label with an optional note. Does not advance game rules.',
+};
+
 export const TOOL_DEFINITIONS = MCP_TOOLS.map((t) => ({
   name: t.name,
-  description: `Play Platform tool (${t.scope} scope).`,
+  description: `${TOOL_DESCRIPTIONS[t.name as McpToolName]} (${t.scope} scope)`,
   inputSchema: objectToJsonSchema(toolSchemas[t.name as McpToolName]),
 })) as { name: string; description: string; inputSchema: Record<string, unknown> }[];
 
@@ -211,14 +244,26 @@ export async function callTool(bridge: PlatformBridge, name: McpToolName, rawArg
       if (!bridge.getRequirements) throw new ToolError('not_wired', 'Admin bridge is not configured.');
       return bridge.getRequirements();
     }
+    case 'play_admin_create_game': {
+      requireScope(participant, 'game.admin');
+      if (!bridge.createGame) throw new ToolError('not_wired', 'Admin bridge is not configured.');
+      // Creation writes a platform-owned starter: the agent names the game
+      // and supplies card copy, never source code or paths.
+      const result = await bridge.createGame({
+        directory: args['directory'] as string,
+        title: args['title'] as string,
+        description: args['description'] as string,
+      });
+      if (result.error) throw new ToolError('create_failed', result.error);
+      return { created: result.created };
+    }
     case 'play_admin_register_game': {
       requireScope(participant, 'game.admin');
       if (!bridge.registerGame) throw new ToolError('not_wired', 'Admin bridge is not configured.');
       const result = await bridge.registerGame(args['directory'] as string);
       if (result.error) throw new ToolError('registration_failed', result.error);
       return { registered: result.game };
-    }
-    case 'play_admin_reload_catalog': {
+    }    case 'play_admin_reload_catalog': {
       requireScope(participant, 'game.admin');
       if (!bridge.reloadCatalog) throw new ToolError('not_wired', 'Admin bridge is not configured.');
       return bridge.reloadCatalog();

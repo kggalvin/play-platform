@@ -45,6 +45,9 @@ services:
       # File-registered games tree (loaded at boot; POST /api/games/reload
       # or SIGHUP rescans without a rebuild).
       GAMES_DIR: /app/games
+      # Operator credential for POST /api/games*, /api/admin/* and the MCP
+      # admin/DM tools. Unset leaves those surfaces disabled (503).
+      GAME_REGISTRATION_TOKEN: ${GAME_REGISTRATION_TOKEN:-}
       # Postgres/Redis adapters land with INFRA-001; v0.1 runs in-memory.
       DATABASE_URL: ${DATABASE_URL:-}
       REDIS_URL: ${REDIS_URL:-}
@@ -66,17 +69,25 @@ services:
     restart: unless-stopped
     environment:
       PORT: "8942"
-      # The gateway authenticates against the session service in production
-      # wiring; v0.1 standalone runs with its bridge configured in-process.
+      # Live bridge target: play, admin and DM tools run against this service.
+      # Unset it to fall back to the read-only standalone catalog bridge.
       SESSION_SERVICE_URL: http://session-service:8940
       # TTS (ADR-008): LiteLLM on this host provides OpenAI-compatible
       # /audio/speech. Add ELEVENLABS_API_KEY for the direct provider.
       LITELLM_BASE_URL: ${LITELLM_BASE_URL:-http://litellm-litellm-1:4000}
       LITELLM_TTS_API_KEY: ${LITELLM_TTS_API_KEY:-}
       LITELLM_TTS_MODEL: ${LITELLM_TTS_MODEL:-openai/gpt-4o-mini-tts}
+      # OpenAI-compatible agent surface (/v1). Falls back to the TTS key when
+      # LITELLM_CHAT_API_KEY is unset; without either, /v1 answers 503.
+      LITELLM_CHAT_API_KEY: ${LITELLM_CHAT_API_KEY:-}
+      PLAY_CHAT_MODEL: ${PLAY_CHAT_MODEL:-openai/openai/gpt-5.2}
+      PLAY_CHAT_MODELS: ${PLAY_CHAT_MODELS:-}
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
       # Bearer token for /mcp and /tts callers (ADR-007 auth).
       GATEWAY_API_TOKEN: ${GATEWAY_API_TOKEN:?set in .env}
+      # Operator credential: grants game.admin and DM scopes to callers that
+      # present it, and authorizes the gateway's own admin HTTP calls.
+      GAME_REGISTRATION_TOKEN: ${GAME_REGISTRATION_TOKEN:-}
     ports:
       - "127.0.0.1:${MCP_PORT:-8942}:8942"
     networks:
@@ -89,6 +100,10 @@ services:
     build:
       context: .
       dockerfile: apps/browser-shell/Dockerfile
+      args:
+        # Root for the play-project virtual host; /play-platform/ for the
+        # legacy path mount.
+        VITE_BASE: ${VITE_BASE:-/}
     restart: unless-stopped
     ports:
       - "127.0.0.1:${WEB_PORT:-8941}:80"

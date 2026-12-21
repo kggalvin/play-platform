@@ -61,7 +61,7 @@ export function create(): GamePlugin {
       }
       modes.append(button('Clear lines', () => void submit('clear'))); root.append(modes);
     }
-    if (state.score.last?.who === context.participantId && state.score.last.canRefine) {
+    if (state.score.last && state.score.last.who === context.participantId && state.score.last.canRefine) {
       const form = document.createElement('form'); form.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
       const selectors: Partial<Record<keyof Cue, HTMLSelectElement>> = {};
       for (const [key, values] of [['tone', Object.keys(tones)], ['intent', intents], ['story', stories]] as const) {

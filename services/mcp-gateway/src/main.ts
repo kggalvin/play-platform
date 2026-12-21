@@ -1,12 +1,13 @@
 /**
- * Gateway process entrypoint. The tool catalog is frozen; the bridge in
- * v0.1 standalone mode answers read-only tools from the static catalog and
- * denies session-bound tools until it is wired to the session service
- * (MCP-002 host integration). This keeps the /mcp endpoint live and
- * authenticated without inventing session state.
+ * Gateway process entrypoint. The tool catalog is frozen. With
+ * SESSION_SERVICE_URL configured the gateway bridges to the live session
+ * service, so agents can create, play, administer and narrate games; without
+ * it the bridge answers read-only tools from the static catalog and denies
+ * session-bound tools rather than inventing session state.
  */
 import { startGateway } from './server.js';
 import { TOOL_DEFINITIONS } from './tools.js';
+import { SessionServiceBridge } from './session-bridge.js';
 import type { BridgeParticipant, PlatformBridge } from './tools.js';
 
 const STANDALONE_DENIAL = 'Session-bound tools require the session service bridge (standalone gateway mode).';
@@ -50,8 +51,7 @@ const standaloneBridge: PlatformBridge = {
  * GAME_REGISTRATION_TOKEN (operator: adds game.admin + DM scopes per
  * ADR-010). Replace with session-service token verification when the
  * bridge wiring lands.
- */
-async function authenticate(token: string): Promise<BridgeParticipant | null> {
+ */async function authenticate(token: string): Promise<BridgeParticipant | null> {
   const expected = process.env['GATEWAY_API_TOKEN'];
   const operatorToken = process.env['GAME_REGISTRATION_TOKEN'];
   const isOperator = Boolean(operatorToken) && token === operatorToken;
@@ -87,15 +87,48 @@ if (ELEVEN_KEY) {
   tts.register(elevenlabsProvider({ apiKey: ELEVEN_KEY }));
 }
 
+const SESSION_SERVICE_URL = process.env['SESSION_SERVICE_URL'] ?? '';
+const liveBridge = SESSION_SERVICE_URL
+  ? new SessionServiceBridge({
+      baseUrl: SESSION_SERVICE_URL,
+      ...(process.env['GAME_REGISTRATION_TOKEN'] ? { operatorToken: process.env['GAME_REGISTRATION_TOKEN'] } : {}),
+    })
+  : undefined;
+if (!liveBridge) {
+  console.warn('[mcp-gateway] SESSION_SERVICE_URL is unset: session-bound and admin tools are denied.');
+}
+
+// OpenAI-compatible agent surface (ADR-007). Completions are proxied to the
+// configured upstream; without a key the /v1 routes answer 503 rather than
+// pretending to host a model.
+const { ChatService } = await import('./chat.js');
+// An unset variable arrives as an empty string from Compose, so fall back on
+// emptiness rather than on undefined.
+const CHAT_KEY = process.env['LITELLM_CHAT_API_KEY'] || process.env['LITELLM_TTS_API_KEY'] || '';
+const CHAT_MODELS = (process.env['PLAY_CHAT_MODELS'] ?? '').split(',').map((m) => m.trim()).filter(Boolean);
+const chat = CHAT_KEY
+  ? new ChatService({
+      baseUrl: LITELLM_BASE,
+      apiKey: CHAT_KEY,
+      defaultModel: process.env['PLAY_CHAT_MODEL'] ?? 'openai/openai/gpt-5.2',
+      ...(CHAT_MODELS.length > 0 ? { models: CHAT_MODELS } : {}),
+    })
+  : undefined;
+if (!chat) {
+  console.warn('[mcp-gateway] LITELLM_CHAT_API_KEY is unset: /v1 chat completions are disabled.');
+}
+
 const stop = await startGateway({
-  bridge: standaloneBridge,
+  bridge: liveBridge ?? standaloneBridge,
   authenticate,
   port: Number(process.env['PORT'] ?? 8942),
   ...(tts.list().length > 0 ? { tts, ttsDefaultProvider: tts.list()[0]!.id } : {}),
+  ...(chat ? { chat } : {}),
 });
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.on(sig, () => {
+    liveBridge?.closeAll();
     void stop().then(() => process.exit(0));
   });
 }

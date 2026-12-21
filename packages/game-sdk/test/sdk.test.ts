@@ -82,6 +82,65 @@ test('publication validation requires homepage Game Card copy; legacy loading re
   assert.equal(validateManifest(goodManifest({ title: ' ', description: 'Move together.' }), { requireGameCard: true }).ok, false);
 });
 
+// -- publication gate: what every added game must declare --------------------
+
+function publishable(overrides: Partial<PluginManifest> = {}): PluginManifest {
+  return goodManifest({
+    title: 'Movement Arena',
+    description: 'Move together in a shared arena.',
+    tests: { gameplay: 'movement', unit: 'games/movement/dist/test/movement.test.js', players: 2 },
+    ...overrides,
+  });
+}
+
+test('publication gate requires a declared gameplay and unit suite', () => {
+  assert.equal(validateManifest(publishable(), { requirePublication: true }).ok, true);
+
+  const noTests = validateManifest(publishable({ tests: undefined }), { requirePublication: true });
+  assert.equal(noTests.ok, false);
+  assert.ok(noTests.errors.some(error => error.includes('tests must be an object')));
+
+  const badSelector = validateManifest(publishable({ tests: { gameplay: 'Movement Arena', unit: 'games/x/dist/test/x.test.js' } }), { requirePublication: true });
+  assert.equal(badSelector.ok, false);
+  assert.ok(badSelector.errors.some(error => error.includes('tests.gameplay')));
+
+  const escapingUnit = validateManifest(publishable({ tests: { gameplay: 'movement', unit: '../../etc/passwd' } }), { requirePublication: true });
+  assert.equal(escapingUnit.ok, false);
+  assert.ok(escapingUnit.errors.some(error => error.includes('tests.unit')));
+
+  const soloGameplay = validateManifest(publishable({ tests: { gameplay: 'movement', unit: 'games/x/dist/test/x.test.js', players: 1 } }), { requirePublication: true });
+  assert.equal(soloGameplay.ok, false);
+});
+
+test('publication gate rejects capabilities the platform does not implement', () => {
+  const phantom = validateManifest(
+    publishable({ capabilities: { rendering: ['canvas2d'], transports: ['authoritative-ws', 'p2p-webrtc-demo'], agentRoles: ['player'] } }),
+    { requirePublication: true },
+  );
+  assert.equal(phantom.ok, false);
+  assert.ok(phantom.errors.some(error => error.includes('p2p-webrtc-demo')));
+
+  const unknownRendering = validateManifest(
+    publishable({ capabilities: { rendering: ['holograph'], transports: ['authoritative-ws'], agentRoles: ['player'] } }),
+    { requirePublication: true },
+  );
+  assert.equal(unknownRendering.ok, false);
+});
+
+test('a declared transport set must include authoritative-ws at every gate', () => {
+  const clientAuthority = validateManifest(
+    goodManifest({ capabilities: { rendering: ['dom'], transports: ['p2p-webrtc-demo'], agentRoles: ['player'] } }),
+  );
+  assert.equal(clientAuthority.ok, false);
+  assert.ok(clientAuthority.errors.some(error => error.includes('authoritative-ws')));
+});
+
+test('a malformed tests block fails even without the publication gate', () => {
+  const bad = validateManifest(goodManifest({ tests: { gameplay: 'OK', unit: '' } as never }));
+  assert.equal(bad.ok, false);
+  assert.ok(bad.errors.some(error => error.startsWith('tests.')));
+});
+
 class FakePlugin implements GamePlugin {
   calls: string[] = [];
   async initialize(): Promise<void> {

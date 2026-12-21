@@ -1,0 +1,6 @@
+{
+  "name": "@play-platform/games-marionettes", "version": "0.1.0", "private": true, "type": "module",
+  "exports": { ".": { "types": "./dist/src/index.d.ts", "default": "./dist/src/index.js" } },
+  "scripts": { "build": "tsc -b" },
+  "dependencies": { "@play-platform/contracts": "0.1.0", "@play-platform/hand-games": "0.1.0" }
+}

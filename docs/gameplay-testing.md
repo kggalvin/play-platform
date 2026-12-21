@@ -3,8 +3,8 @@
 Run native Playwright gameplay tests using the shared `test-utilities` image.
 Each selected test gets its own browser, independent host/guest contexts and
 a fresh platform session launched from that game's homepage card. Tests do
-not depend on another game having run first. Gameplay cases do not enable
-devices; the separate `media` test opts into synthetic cameras and microphones.
+not depend on another game having run first. Media-dependent game cases opt
+into synthetic devices; the separate `media` test checks cross-game continuity.
 
 From the play-platform root, prepare the isolated stack once:
 
@@ -30,6 +30,8 @@ docker run --rm -v "$PWD":/app:ro -w /app test-utilities npm run test:gameplay -
 | `charades` | Private wire prompts, guesses, awards, rotation, pass, custom prompts and mobile layout |
 | `charades-timeout` | Separate real 60-second server timeout with no unearned points |
 | `improv` | 48 exercises, shared selection, offers, custom exercises, resets and mobile layout |
+| `marionettes` | Shared drag, two-hand puppets, costumes, local tracker, manual fallback and switch disposal |
+| `sticky-fingers` | Shared strings, instrument and pluck fanout, opt-in audio, tracker and resource cleanup |
 | `media` | Synthetic two-way video, microphone publication, track continuity and plugin disposal through game switches, device shutdown |
 
 `npm run test:games`, `npm run test:gameplay -- --all`, and the existing

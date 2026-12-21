@@ -15,6 +15,10 @@ import { runtime as sherlockRuntime } from '@play-platform/games-sherlock-hmmms'
 import { runtime as chatbotsRuntime } from '@play-platform/games-chatbots';
 import { runtime as shoulderRuntime } from '@play-platform/games-over-your-shoulder';
 import { semanticRuntime, SEMANTIC_MODULE_ID } from '@play-platform/games-semantic';
+import { runtime as pirateRuntime } from '@play-platform/games-pirate-choir';
+import { runtime as borrowedRuntime } from '@play-platform/games-borrowed-voices';
+import { runtime as marionettesRuntime } from '@play-platform/games-marionettes';
+import { runtime as stickyRuntime } from '@play-platform/games-sticky-fingers';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -87,12 +91,23 @@ export class GameCatalog {
 
   static default(): GameCatalog {
     return new GameCatalog([
+      ...([
+        ['marionettes', 'Marionettes', 'Pull five strings per hand to animate a shared puppet cast. Drag or opt into hand tracking from the session camera.', 2, marionettesRuntime],
+        ['sticky-fingers', 'Sticky Fingers', 'Stretch and pluck shared strings with up to two hands per player. Drag or opt into camera tracking; sound starts only when enabled.', 8, stickyRuntime],
+      ] as const).map(([slug, title, description, max, runtime]): CatalogEntry => ({
+        manifest: { manifestVersion: MANIFEST_VERSION, id: `org.little-games.${slug}`, version: '0.1.0', sdkRange: SDK_RANGE_V01,
+          title, description, client: clientManifest(slug), server: { moduleId: `org.little-games.${slug}-runtime`, version: '0.1.0' },
+          players: { min: 1, max }, capabilities: { rendering: ['canvas2d'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] } },
+        clientEntrypoint: `/games/${slug}/client.js`, runtime,
+      })),
       { manifest: { manifestVersion: MANIFEST_VERSION, id: 'org.little-games.semantic', version: '0.1.0', sdkRange: SDK_RANGE_V01,
         title: 'Semantic Systems', description: 'Shared text, color and sound cues with local interpretation, author refinements, Hold and Blackout. No AI analysis yet.',
         client: clientManifest('semantic'), server: { moduleId: SEMANTIC_MODULE_ID, version: '0.1.0' },
         players: { min: 1, max: 5 }, capabilities: { rendering: ['canvas2d'], transports: ['authoritative-ws'], agentRoles: ['player', 'observer'] } },
         clientEntrypoint: '/games/semantic/client.js', runtime: semanticRuntime },
       ...([
+        ['borrowed-voices', 'Borrowed Voices', 'Opt-in local voice effects, rotating mixer control, a rule-driven conductor and a shared four-part score.', borrowedRuntime],
+        ['pirate-choir', 'Pirate Choir', 'Conduct four-note melodies, echo the call and trade the baton. Local opt-in synthesis and server scores.', pirateRuntime],
         ['sherlock-hmmms', 'Sherlock Hmmms', 'Private alibis, witness clues and sealed ballots with rule-driven stand-ins.', sherlockRuntime],
         ['chatbots', 'Just Between Us Chatbots', 'Six shared performance acts and a sealed fifth-act vote. Human dialogue; no generated AI dialogue yet.', chatbotsRuntime],
         ['over-your-shoulder', 'Over Your Shoulder', 'Secret gifts, mime cues, deceptive partners and trust votes. Session camera and voice.', shoulderRuntime],

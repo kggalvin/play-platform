@@ -1,13 +1,21 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { GAME_CARD_TITLE_MAX, GAME_CARD_DESCRIPTION_MAX, GAME_AGENT_ROLES, GAME_RENDERING_MODES, GAME_TRANSPORTS, MANIFEST_VERSION, SDK_RANGE_V01 } from '@play-platform/contracts';
+import { GAME_CARD_TITLE_MAX, GAME_CARD_DESCRIPTION_MAX, GAME_AGENT_ROLES, GAME_RENDERING_MODES, GAME_TRANSPORTS, MANIFEST_VERSION, SDK_RANGE_V01, validateGameCard } from '@play-platform/contracts';
+import { validateManifest } from '@play-platform/game-sdk';
 import { GameCatalog } from './catalog.js';
 import { loadFileCatalog, type LoadResult } from './catalog-loader.js';
+import { GAME_DIRECTORY_RE, scaffoldGame } from './scaffold.js';
 
 export const GAME_REGISTRATION_REQUIREMENTS = {
   apiVersion: '0.1.0',
   registration: { method: 'POST', path: '/api/games', authorization: 'Bearer operator token (not a participant token)',
     body: { directory: 'lowercase-hyphenated-game-folder' }, maxBodyBytes: 4096 },
+  scaffold: { method: 'POST', path: '/api/games/scaffold', authorization: 'Bearer operator token',
+    body: { directory: 'lowercase-hyphenated-game-folder', title: 'Game Card title', description: 'Game Card description' },
+    produces: ['manifest.json', 'client.js', 'runtime.js', 'TESTS.md'],
+    note: 'Writes a platform-owned starter that already passes this gate. Request bodies never supply source, assets or paths, and an existing directory is a 409.' },
+  conformance: { method: 'GET', path: '/api/games/conformance',
+    note: 'Publication-gate result per catalog entry. Compiled-in entries bypass file registration; this is where their compliance shows up.' },
   files: { manifest: 'manifest.json or client/manifest.json', client: 'client.js or dist/client.js',
     runtime: 'runtime.js or dist/src/index.js' },
   manifest: { manifestVersion: MANIFEST_VERSION, sdkRange: SDK_RANGE_V01,
@@ -50,6 +58,43 @@ export const GAME_REGISTRATION_REQUIREMENTS = {
   acceptance: ['SDK publication validation', 'authoritative gameplay tests', 'Playwright homepage card launch', 'two-player gameplay and switch cleanup'],
 } as const;
 
+/**
+ * Timing-safe operator credential check shared by the registration and
+ * administration surfaces. Participant tokens never satisfy it.
+ */
+export function createOperatorTokenCheck(operatorToken?: string): (authorization: string) => boolean {
+  const expected = operatorToken ? createHash('sha256').update(operatorToken).digest() : undefined;
+  return (authorization: string) => {
+    if (!expected) return false;
+    const presented = createHash('sha256').update(authorization.replace(/^Bearer\s+/i, '')).digest();
+    return timingSafeEqual(expected, presented);
+  };
+}
+
+/**
+ * Publication-gate report for every catalog entry. Games added as compiled-in
+ * entries bypass the file-registration gate, so this makes their compliance
+ * observable instead of assumed. Non-compliant entries keep serving; the
+ * report is what the acceptance gate and authoring agents read.
+ */
+export function catalogConformance(catalog: GameCatalog): {
+  apiVersion: string;
+  compliant: number;
+  total: number;
+  games: { id: string; ok: boolean; errors: string[] }[];
+} {
+  const games = catalog.list().map((manifest) => {
+    const result = validateManifest(manifest, { requirePublication: true });
+    return { id: manifest.id, ok: result.ok, errors: result.errors };
+  });
+  return {
+    apiVersion: GAME_REGISTRATION_REQUIREMENTS.apiVersion,
+    compliant: games.filter((g) => g.ok).length,
+    total: games.length,
+    games,
+  };
+}
+
 interface Options {
   gamesDir: string;
   operatorToken?: string;
@@ -63,14 +108,15 @@ export function createGameRegistrationHandler(options: Options) {
   const expected = options.operatorToken ? createHash('sha256').update(options.operatorToken).digest() : undefined;
   return async (req: IncomingMessage, res: ServerResponse): Promise<boolean> => {
     const path = new URL(req.url ?? '/', 'http://localhost').pathname;
-    if (path !== '/api/games' && path !== '/api/games/requirements' && path !== '/api/games/reload') return false;
+    if (path !== '/api/games' && path !== '/api/games/requirements' && path !== '/api/games/conformance' && path !== '/api/games/scaffold' && path !== '/api/games/reload') return false;
     const send = (status: number, body: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(JSON.stringify(body));
     };
     if (req.method === 'GET' && path === '/api/games/requirements') { send(200, GAME_REGISTRATION_REQUIREMENTS); return true; }
+    if (req.method === 'GET' && path === '/api/games/conformance') { send(200, catalogConformance(options.getCatalog())); return true; }
     if (req.method === 'GET' && path === '/api/games') { send(200, options.getCatalog().list()); return true; }
-    if (req.method !== 'POST' || path === '/api/games/requirements') { send(405, { error: 'method_not_allowed' }); return true; }
+    if (req.method !== 'POST' || path === '/api/games/requirements' || path === '/api/games/conformance') { send(405, { error: 'method_not_allowed' }); return true; }
     if (!expected) { send(503, { error: 'registration_disabled' }); return true; }
     const authorization = req.headers.authorization ?? '';
     const supplied = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
@@ -86,6 +132,7 @@ export function createGameRegistrationHandler(options: Options) {
       chunks.push(buffer);
     }
     let directory: string | undefined;
+    let scaffold: { directory: string; title: string; description: string } | undefined;
     if (path === '/api/games') {
       if (!(req.headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) { send(415, { error: 'json_required' }); return true; }
       try {
@@ -96,10 +143,36 @@ export function createGameRegistrationHandler(options: Options) {
         directory = body.directory;
       } catch { send(400, { error: 'invalid_registration', message: 'Expected only { directory: "game-folder" }.' }); return true; }
     }
+    if (path === '/api/games/scaffold') {
+      if (!(req.headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) { send(415, { error: 'json_required' }); return true; }
+      try {
+        const body: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('invalid');
+        const candidate = body as Record<string, unknown>;
+        // Only naming and card copy are accepted: never source, assets or paths.
+        const extra = Object.keys(candidate).filter(key => !['directory', 'title', 'description'].includes(key));
+        if (extra.length > 0) throw new Error('invalid');
+        if (typeof candidate['directory'] !== 'string' || !GAME_DIRECTORY_RE.test(candidate['directory']) || candidate['directory'].length > 80) throw new Error('invalid');
+        if (typeof candidate['title'] !== 'string' || typeof candidate['description'] !== 'string') throw new Error('invalid');
+        const card = validateGameCard(candidate);
+        if (!card.ok) { send(422, { error: 'game_card_invalid', problems: card.errors }); return true; }
+        scaffold = { directory: candidate['directory'], title: candidate['title'], description: candidate['description'] };
+      } catch { send(400, { error: 'invalid_scaffold', message: 'Expected { directory, title, description }.' }); return true; }
+    }
     const operation = queue.then(async () => {
       if (path === '/api/games/reload') {
         const result = await options.reload();
         send(result.problems.length ? 207 : 200, { games: result.entries.map(entry => entry.manifest.id), problems: result.problems });
+        return;
+      }
+      if (scaffold) {
+        try {
+          const created = await scaffoldGame({ gamesDir: options.gamesDir, ...scaffold });
+          send(201, created);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'scaffold failed';
+          send(/exists|EEXIST/.test(message) ? 409 : 422, { error: 'scaffold_failed', message });
+        }
         return;
       }
       const loaded = await loadFileCatalog({ gamesDir: options.gamesDir, directories: [directory!], requireRuntime: true });

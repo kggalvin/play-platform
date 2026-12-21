@@ -1,6 +1,8 @@
 import type { GameContext, GamePlugin, GameSnapshot } from '@play-platform/contracts';
 import type { StageView } from './index.js';
 import * as renderer from './board.mjs';
+import { Choir } from './choir.js';
+import { JamMix } from './borrowed.js';
 
 const board = renderer as unknown as { board(frame: Record<string, unknown>, stage: boolean): string };
 export function createStageClient(title: string, slug: string, artwork: string): GamePlugin {
@@ -8,6 +10,44 @@ export function createStageClient(title: string, slug: string, artwork: string):
   let state: StageView | undefined, unsubscribe: (() => void) | undefined;
   let active = false, pending = false;
   let message = '', draft = '';
+  let sound = false;
+  let audioBusy = false;
+  let lastCue = '';
+  const choir = new Choir();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  let mix: InstanceType<typeof JamMix> | undefined;
+  let audio: AudioContext | undefined;
+  let releaseAudio: (() => void) | undefined;
+  let offMedia: (() => void) | undefined;
+  function closeMix() {
+    mix?.close(); mix = undefined;
+    void audio?.close().catch(() => {}); audio = undefined;
+    releaseAudio?.(); releaseAudio = undefined;
+  }
+  function syncMix() {
+    if (!mix || !state?.frame) return;
+    const frame = state.frame as Record<string, any>;
+    if (!frame.show?.jam || frame.paused || frame.show.finished) { closeMix(); return; }
+    mix.sync(frame);
+    for (const player of frame.players) {
+      const participantId = state.players.find(member => member.internalId === player.id)?.id;
+      const track = context?.media?.tracks().find(item => item.participantId === participantId && item.track.kind === 'audio');
+      const strip = frame.show.strips.find((item: { id: string }) => item.id === player.id);
+      if (strip) mix.route(player, track ? new MediaStream([track.track]) : null, strip,
+        { self: player.id === frame.me, monitor: false, roomAudio: true, agentAudio: true, volume: 1 });
+    }
+  }
+  function hush() { for (const timer of timers) clearTimeout(timer); timers.clear(); choir.hush(); }
+  function play() {
+    if (!active || !sound || !state?.frame) return;
+    hush();
+    const show = state.frame.show as { musicCue?: number[]; pace?: number } | null;
+    if (!show?.musicCue) return;
+    show.musicCue.forEach((note, index) => {
+      const timer = setTimeout(() => { timers.delete(timer); if (active && sound) choir.sing(note, index); }, index * (show.pace ?? 405));
+      timers.add(timer);
+    });
+  }
   async function submit(type: string, payload: Record<string, unknown> = {}) {
     if (!context || !active || pending) return;
     const turn = state?.frame?.turn;
@@ -29,6 +69,33 @@ export function createStageClient(title: string, slug: string, artwork: string):
     const header = document.createElement('header'); header.style.cssText = 'display:flex;gap:16px;align-items:center';
     const image = document.createElement('img'); image.src = artwork; image.alt = ''; image.width = image.height = 80;
     const heading = document.createElement('h2'); heading.textContent = title; header.append(image, heading); root.append(style, header);
+    if (slug === 'borrowed-voices') {
+      const toggle = document.createElement('button'); toggle.textContent = mix ? 'Disable mix' : 'Enable mix'; toggle.disabled = !active || audioBusy || !state.frame?.show;
+      toggle.onclick = () => {
+        if (mix) { closeMix(); render(); return; }
+        if (audioBusy) return;
+        audioBusy = true;
+        const next = new AudioContext();
+        void next.resume().then(() => {
+          if (!active) { void next.close(); return; }
+          audio = next; mix = new JamMix(next); syncMix();
+          if (mix) releaseAudio = context?.media?.claimAudioPlayback?.();
+        }).catch(() => { message = 'Audio unavailable'; void next.close(); }).finally(() => { audioBusy = false; render(); });
+      };
+      root.append(toggle);
+    }
+    if (slug === 'pirate-choir') {
+      const toggle = document.createElement('button'); toggle.textContent = sound ? 'Sound off' : 'Sound on'; toggle.disabled = audioBusy || !active;
+      toggle.setAttribute('aria-pressed', String(sound));
+      toggle.onclick = () => {
+        if (audioBusy) return;
+        if (sound) { sound = false; hush(); render(); return; }
+        audioBusy = true;
+        void choir.unlock().then(enabled => { sound = enabled && active; if (sound) play(); else choir.hush(); })
+          .finally(() => { audioBusy = false; render(); });
+      };
+      root.append(toggle);
+    }
     const seated = state.players.some(player => player.id === context!.participantId);
     if (!seated && context.role !== 'observer') {
       const join = document.createElement('button'); join.textContent = context.role === 'host' ? 'Open cast' : 'Join cast';
@@ -40,17 +107,35 @@ export function createStageClient(title: string, slug: string, artwork: string):
     const frame = state.frame;
     const show = frame.show as { finished?: boolean; credits?: string[] } | null;
     const panel = document.createElement('div'); panel.dataset.stageBoard = '';
-    if (show?.finished && frame.format === 'show') {
+    if (show?.finished && (frame.format === 'show' || frame.format === 'radio' || frame.format === 'jam')) {
       for (const line of show.credits ?? []) { const text = document.createElement('p'); text.textContent = line; panel.append(text); }
       if (context.role === 'host') {
         const reset = document.createElement('button'); reset.textContent = 'Back to lobby'; reset.onclick = () => void submit('command', { op: 'reset' }); panel.append(reset);
       }
     } else panel.innerHTML = board.board(frame, false);
+    if (frame.format === 'jam' && show && !show.finished) {
+      const jam = show as unknown as { choices: string[]; canMix: boolean; canLevel: boolean; target: string; strips: Array<{ id: string; preset: number; wet: number }> };
+      const strip = jam.strips.find(item => item.id === jam.target);
+      const effect = document.createElement('select'); effect.setAttribute('aria-label', 'Voice effect');
+      jam.choices.forEach((label, index) => effect.add(new Option(label, String(index))));
+      effect.value = String(strip?.preset ?? 0); effect.disabled = !jam.canMix || pending;
+      effect.onchange = () => void submit('command', { op: 'submit', choice: Number(effect.value) });
+      const wet = document.createElement('input'); wet.type = 'range'; wet.min = '0'; wet.max = '100'; wet.value = String(strip?.wet ?? 0);
+      wet.setAttribute('aria-label', 'Wet mix'); wet.disabled = !jam.canLevel || pending;
+      wet.onchange = () => void submit('command', { op: 'submit', wet: Number(wet.value) });
+      const test = document.createElement('button'); test.textContent = 'Test tone'; test.disabled = !mix;
+      test.onclick = () => { const id = jam.target ?? jam.strips[0]?.id; if (id) mix?.test(id); };
+      panel.append(effect, wet, test);
+      const channels = document.createElement('ul'); channels.setAttribute('aria-label', 'Voice channels');
+      for (const route of jam.strips) { const item = document.createElement('li'); item.textContent = `${jam.choices[route.preset]} | ${route.wet}%`; channels.append(item); }
+      panel.append(channels);
+    }
     for (const button of panel.querySelectorAll<HTMLButtonElement>('button[data-do]')) {
       const op = button.dataset.do!;
       if (op === 'roomSets' || op === 'credits') { button.remove(); continue; }
       button.disabled ||= pending || !active;
       button.onclick = () => {
+        if (op === 'repeat') { play(); return; }
         const value = button.dataset.val ?? '';
         const payload: Record<string, unknown> = { op: op === 'post' ? 'submit' : op };
         if (op === 'submit') payload.choice = Number(value);
@@ -67,15 +152,21 @@ export function createStageClient(title: string, slug: string, artwork: string):
   }
   function receive(snapshot: GameSnapshot) {
     if (snapshot.gameInstanceId !== context?.gameInstanceId || !snapshot.state) return;
-    state = snapshot.state as StageView; render();
+    state = snapshot.state as StageView;
+    syncMix();
+    const show = state.frame?.show as { musicCue?: number[] } | null;
+    const cue = `${state.frame?.turn}:${JSON.stringify(show?.musicCue)}`;
+    if (cue !== lastCue) { lastCue = cue; play(); }
+    render();
   }
   return {
     async initialize(next) {
       context = next; root = document.createElement('section'); root.dataset.game = slug; root.dataset.stageGame = '';
       root.style.cssText = 'width:100%;max-width:900px;min-width:0;display:grid;gap:10px;padding:12px;overflow-wrap:anywhere';
       next.mountElement.append(root); unsubscribe = next.onSnapshot(receive); receive(await next.getSnapshot());
+      offMedia = next.media?.onChange(syncMix);
     },
-    async start() { active = true; render(); }, async pause() { active = false; render(); }, async resume() { active = true; render(); },
-    async stop() { active = false; }, async dispose() { active = false; unsubscribe?.(); root?.remove(); root = undefined; context = undefined; },
+    async start() { active = true; render(); }, async pause() { active = false; hush(); closeMix(); render(); }, async resume() { active = true; render(); },
+    async stop() { active = false; hush(); closeMix(); }, async dispose() { active = false; hush(); closeMix(); offMedia?.(); choir.close(); unsubscribe?.(); root?.remove(); root = undefined; context = undefined; },
   };
 }

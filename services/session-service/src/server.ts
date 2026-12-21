@@ -3,10 +3,11 @@ import { GameCatalog, type CatalogEntry } from './catalog.js';
 import { loadFileCatalog } from './catalog-loader.js';
 import { ManagerError, SessionManager } from './manager.js';
 import { loadConfig } from './config.js';
-import { MemoryDurableStore, MemoryEphemeralStore } from './store.js';
+import { MemoryDurableStore, MemoryEphemeralStore, newId } from './store.js';
 import { attachWsServer } from './ws-server.js';
 import { readFileSync } from 'node:fs';
 import { createGameRegistrationHandler } from './game-registration.js';
+import { createAdminHandler } from './admin.js';
 
 const cfg = loadConfig();
 const durable = new MemoryDurableStore();
@@ -22,6 +23,11 @@ const handleGames = createGameRegistrationHandler({
   getCatalog: () => manager.getCatalog(),
   replaceCatalog: next => manager.replaceCatalog(next),
   reload: reloadCatalog,
+});
+// Operator administration and dungeon-master narration share the
+// registration credential; see docs/game-registration.md.
+const handleAdmin = createAdminHandler({
+  operatorToken, durable, ephemeral, manager, newMessageId: () => newId('msg'),
 });
 
 const httpServer = createServer(async (req, res) => {
@@ -41,9 +47,15 @@ const httpServer = createServer(async (req, res) => {
     return;
   }
 
-  if (url.pathname === '/api/games' || url.pathname === '/api/games/requirements' || url.pathname === '/api/games/reload') {
+  if (url.pathname === '/api/games' || url.pathname === '/api/games/requirements' || url.pathname === '/api/games/conformance' || url.pathname === '/api/games/reload') {
     try { await handleGames(req, res); }
     catch { if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: 'registration_failed' })); }
+    return;
+  }
+
+  if (url.pathname.startsWith('/api/admin/')) {
+    try { await handleAdmin(req, res); }
+    catch { if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: 'admin_failed' })); }
     return;
   }
 

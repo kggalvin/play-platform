@@ -15,12 +15,25 @@ Do not add a separate hardcoded homepage card list.
   object with create/validateAction/applyAction/snapshot/restore/shutdown.
 - Nonblank, single-line `title` (maximum 80 characters) and `description`
   (maximum 240 characters) describing implemented gameplay, not planned features.
-- Valid manifest/SDK versions, dotted IDs, integer player limits, capability
-  arrays and `authoritative-ws` transport. The client SHA-256 must match the
-  staged bundle; registration does not accept build placeholders.
+- A `tests` block naming the suites that gate the game's releases: the
+  Playwright `gameplay` selector and the compiled authoritative `unit` suite.
+  See [required tests](#required-tests).
+- Valid manifest/SDK versions, dotted IDs, integer player limits and capability
+  values drawn from the closed vocabularies below. The client SHA-256 must match
+  the staged bundle; registration does not accept build placeholders.
 - Serve that same bundle at `/games/<directory>/client.js` beneath the platform
   web base, plus all referenced assets. Staging backend files alone does not
   deploy browser assets. Keep the runtime dependencies installed server-side.
+
+Capabilities are closed sets, not free-form strings. A game may declare only
+what the platform implements, so an aspirational capability fails registration
+instead of being advertised to agents and the homepage:
+
+| Field | Accepted values |
+| --- | --- |
+| `capabilities.rendering` | `dom`, `canvas2d`, `webgl` |
+| `capabilities.transports` | `authoritative-ws` (required; the platform has no client-authority transport) |
+| `capabilities.agentRoles` | `player`, `observer`, `dungeon-master` |
 
 Example staged manifest:
 
@@ -35,27 +48,93 @@ Example staged manifest:
   "client": { "entrypoint": "./client.js", "integrity": "sha256-REPLACE_WITH_ACTUAL_64_HEX_DIGEST" },
   "server": { "moduleId": "org.example.word-circle-runtime", "version": "0.1.0" },
   "players": { "min": 1, "max": 8 },
-  "capabilities": { "rendering": ["dom"], "transports": ["authoritative-ws"], "agentRoles": ["player", "observer"] }
+  "capabilities": { "rendering": ["dom"], "transports": ["authoritative-ws"], "agentRoles": ["player", "observer"] },
+  "tests": { "gameplay": "word-circle", "unit": "games/word-circle/dist/test/word-circle.test.js", "players": 2 }
 }
 ```
 
 Use `PublishedGameManifest` from contracts for published manifests. Use
-`validateManifest(manifest, { requireGameCard: true })` from game-sdk for the
-publication gate. Legacy SDK loading still accepts manifests without card
-copy, but the API and published catalog do not. `validateGameCard` and the
-length constants are exported from contracts for tool authors.
+`validateManifest(manifest, { requirePublication: true })` from game-sdk for the
+publication gate: it checks card copy, the `tests` block and the capability
+vocabularies together. `requireGameCard` and `requireTests` enable those checks
+individually; plain `validateManifest(manifest)` is the bare schema used when
+loading an already-trusted plugin, so an SDK upgrade does not stop running
+instances. `validateGameCard`, `validateGameTests` and the vocabulary constants
+are exported from contracts for tool authors.
+
+## Required tests
+
+A game is not publishable until its manifest names both suites and they exist.
+The manifest declares them so the acceptance gate is discoverable from the
+catalog instead of from tribal knowledge.
+
+| Field | Meaning |
+| --- | --- |
+| `tests.gameplay` | Lowercase hyphenated Playwright selector registered in `scripts/native-gameplay.browser.mjs` and runnable as `npm run test:gameplay -- <selector>` |
+| `tests.unit` | Repo-relative path to the compiled authoritative runtime suite, run by `npm test` |
+| `tests.players` | Optional integer of at least 2: the browser contexts the gameplay case drives |
+
+The Playwright gameplay case must:
+
+- launch from the homepage Game Card, not a hardcoded session URL
+- drive at least two independent browser contexts in one session
+- assert server-authoritative state, not only local DOM text
+- leave no timers, listeners or canvases behind after a game switch
+- fail rather than skip when the platform or a device is unavailable
+- stand alone, without depending on another game having run first
+
+See [Selective Gameplay Tests](gameplay-testing.md) for the harness, selectors
+and commands.
 
 ## API
 
-Routes below are service-relative; public URLs start with `/play-platform`.
+Routes below are service-relative. Public URLs are rooted at the platform's own
+virtual host, `https://play-project.videohead.duckdns.org`; the older
+`/play-platform` path mount redirects there.
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| GET | `/api/games/requirements` | Machine-readable registration rules, fields, limits and acceptance gates |
+| GET | `/api/games/requirements` | Machine-readable registration rules, fields, limits, capability vocabularies, test obligations and acceptance gates |
+| GET | `/api/games/conformance` | Publication-gate result per catalog entry |
 | GET | `/api/games` | Published manifests including homepage metadata |
+| POST | `/api/games/scaffold` | Create a starter game directory that already passes the gate |
 | POST | `/api/games` | Register one trusted staged game directory |
 | POST | `/api/games/reload` | Rescan staged native games using the same strict checks |
 | POST | `/api/session` | Start a listed game using `{ "gameId": "org.example.word-circle" }` |
+
+Operator administration and dungeon-master narration share the registration
+credential. These never mutate authoritative game state: a dungeon master that
+needs a state change submits an action or proposes an event like any other actor.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET | `/api/admin/sessions` | Live sessions with current game and participant counts |
+| GET | `/api/admin/session/<id>` | One session in detail, including its roster |
+| POST | `/api/admin/session/<id>/kick` | Revoke a participant token and drop its connection |
+| POST | `/api/admin/session/<id>/notice` | Deliver a `message`, `dm-broadcast` or `phase` notice |
+
+Notices arrive as the `session.notice` envelope. The host cannot be kicked
+(`409`): removing them would strand the session with nobody able to switch
+games or admit players. Without an operator credential these routes answer
+`503`, and an unauthenticated call answers `401`.
+
+Scaffolding writes a platform-owned starter, because an authoring agent cannot
+upload code:
+
+```http
+POST /api/games/scaffold
+Authorization: Bearer <operator credential>
+Content-Type: application/json
+
+{"directory":"word-circle","title":"Word Circle","description":"Take turns adding a word to the shared story."}
+```
+
+It returns `201` with the created `id`, file list and next steps, writing
+`manifest.json`, `client.js`, `runtime.js` and `TESTS.md`. The manifest already
+declares its `tests` block and a matching client digest, so `POST /api/games`
+accepts it unedited. An existing directory is a `409`. Registering the starter
+publishes a working placeholder, not finished gameplay: replace the runtime and
+client, then register the declared Playwright selector in the harness.
 
 Registration request:
 
@@ -88,6 +167,33 @@ problems. Files are trusted executable code: only operators may write the
 games tree. Checking exported runtime methods is not sandboxing or proof of
 gameplay correctness. Client-only placeholders are not publishable through
 the API, startup scan or reload.
+
+## Operator administration and DM notices
+
+The same operator credential authorizes `/api/admin/*`, so MCP gateway agents
+holding it can administer and narrate sessions without inventing state: every
+call lands on the same manager, durable store and fanout human clients use.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET | `/api/admin/sessions` | Every live session with participant counts |
+| GET | `/api/admin/session/:id` | Status: game, media room, epoch, participants and personas |
+| POST | `/api/admin/session/:id/kick` | `{"participantId"}` — revokes the token and drops the socket; host removal is refused (409) |
+| POST | `/api/admin/session/:id/notice` | `{"kind":"message"\|"dm-broadcast"\|"phase", ...}` — fans a `session.notice` envelope to connected clients |
+
+Notices carry `kind`, optional `message` (message/dm-broadcast) or `phase`
+plus optional `note` (phase). Nothing on this surface mutates authoritative
+game state: a dungeon master that needs a state change submits an action or
+proposes an event like any other actor. Status codes match the registration
+table above (401 wrong credential, 503 surface disabled). The MCP gateway
+exposes the same operations as `play_admin_*` and `play_dm_*` tools.
+
+A minimal operator UI is served by the web container at
+`/play-platform/admin/` (`apps/browser-shell/public/admin/index.html`, a
+dependency-free static page). It calls the routes above with the operator
+token typed into the page; the token is kept in `sessionStorage` only, never
+in a URL or log. The page is `noindex`, never cached, and disabled server-side
+(503) until a credential is configured.
 
 ## Credentials and deployment
 

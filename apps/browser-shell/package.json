@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node ../../scripts/build-tracking.mjs",
+    "prebuild": "node ../../scripts/build-tracking.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",

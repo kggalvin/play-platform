@@ -1,11 +1,11 @@
 import { type GameRuntime, RuntimeActionError, RUNTIME_ERROR_CODES as E } from '@play-platform/contracts';
 import * as source from './engine.mjs';
 
-export type Programme = 'murder' | 'show' | 'shoulder';
+export type Programme = 'murder' | 'show' | 'shoulder' | 'radio' | 'jam';
 interface Seat { id: string; name: string; token: string | null; seen: number; gone?: boolean; bot?: boolean }
 interface Stage { players: Seat[]; host: string; phase: string; current?: string; closed?: boolean; format: string }
-export interface StageState { room: Stage | null; members: Record<string, string> }
-export interface StageView { players: Array<{ id: string; name: string }>; frame: Record<string, unknown> | null }
+export interface StageState { room: Stage | null; members: Record<string, string>; beat?: number }
+export interface StageView { players: Array<{ id: string; internalId: string; name: string }>; frame: Record<string, unknown> | null }
 const engine = source as unknown as {
   create(code: string, name: string, demo: boolean, now: number, format: string, ink: boolean): { r: Stage; p: Seat };
   add(room: Stage, name: string, now: number): Seat;
@@ -18,6 +18,8 @@ const allowed: Record<Programme, string[]> = {
   murder: ['start', 'bot', 'remove', 'reset', 'submit', 'pass', 'cut', 'pause', 'say'],
   show: ['start', 'bot', 'remove', 'reset', 'submit', 'pass', 'cut', 'pause', 'say'],
   shoulder: ['start', 'bot', 'remove', 'reset', 'submit', 'pass', 'cut', 'pause', 'say', 'perch'],
+  radio: ['start', 'bot', 'remove', 'reset', 'submit', 'pass', 'cut', 'pause', 'say'],
+  jam: ['start', 'bot', 'remove', 'reset', 'submit', 'cut', 'pause', 'say'],
 };
 
 export function createStageRuntime(format: Programme, now: () => number = Date.now): GameRuntime<StageState> {
@@ -33,7 +35,7 @@ export function createStageRuntime(format: Programme, now: () => number = Date.n
   function publicView(state: Readonly<StageState>): StageView {
     return { players: Object.entries(state.members).flatMap(([id, internal]) => {
       const seat = state.room?.players.find(player => player.id === internal && !player.gone);
-      return seat ? [{ id, name: seat.name }] : [];
+      return seat ? [{ id, internalId: seat.id, name: seat.name }] : [];
     }), frame: null };
   }
   return {
@@ -84,7 +86,10 @@ export function createStageRuntime(format: Programme, now: () => number = Date.n
       if (!state.room || state.room.closed || state.room.phase === 'lobby') return undefined;
       const next: StageState = structuredClone(state);
       for (const seat of next.room!.players) seat.seen = now();
-      return engine.tick(next.room!, now()) ? next : undefined;
+      const changed = engine.tick(next.room!, now());
+      const beat = Math.floor(now() / 625);
+      if (format === 'jam' && next.beat !== beat) { next.beat = beat; return next; }
+      return changed ? next : undefined;
     },
     async restore(saved) {
       const state = saved as StageState;

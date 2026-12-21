@@ -1,0 +1,32 @@
+{
+  "manifestVersion": "0.1.0",
+  "id": "org.little-games.marionettes",
+  "version": "0.1.0",
+  "sdkRange": ">=0.1.0 <0.2.0",
+  "title": "Marionettes",
+  "description": "Pull five strings per hand to animate a shared puppet cast. Drag or opt into hand tracking from the session camera.",
+  "client": {
+    "entrypoint": "./games/marionettes/client.js",
+    "integrity": "sha256-a70e661aed99ac7f30c89ef08e7230c16917a4bf56b1c5ebd930926d89a60da2"
+  },
+  "server": {
+    "moduleId": "org.little-games.marionettes-runtime",
+    "version": "0.1.0"
+  },
+  "players": {
+    "min": 1,
+    "max": 2
+  },
+  "capabilities": {
+    "rendering": [
+      "canvas2d"
+    ],
+    "transports": [
+      "authoritative-ws"
+    ],
+    "agentRoles": [
+      "player",
+      "observer"
+    ]
+  }
+}

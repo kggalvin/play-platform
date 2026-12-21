@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import type { Persona } from '@play-platform/contracts';
+import type { SessionGameMedia } from './game-media.js';
 
 interface Props {
+  gameMedia: SessionGameMedia;
   url?: string;
   token: string;
   participants: { participantId: string; persona?: Persona }[];
 }
 
-export function SessionMedia({ url, token, participants }: Props): JSX.Element {
+export function SessionMedia({ url, token, participants, gameMedia }: Props): JSX.Element {
   const roomRef = useRef<Room | null>(null);
   const tracksRef = useRef<HTMLDivElement | null>(null);
   const [connected, setConnected] = useState(false);
@@ -18,6 +20,11 @@ export function SessionMedia({ url, token, participants }: Props): JSX.Element {
   const [error, setError] = useState('');
   const [needsAudio, setNeedsAudio] = useState(false);
   const [trackVersion, setTrackVersion] = useState(0);
+  const [audioSuppressed, setAudioSuppressed] = useState(gameMedia.audioSuppressed());
+  useEffect(() => gameMedia.onAudioChange(() => setAudioSuppressed(gameMedia.audioSuppressed())), [gameMedia]);
+  useEffect(() => {
+    for (const audio of tracksRef.current?.querySelectorAll('audio') ?? []) audio.muted = audioSuppressed;
+  }, [audioSuppressed, trackVersion, participants]);
 
   useEffect(() => {
     if (!url) { setError('Media server unavailable'); return; }
@@ -40,15 +47,19 @@ export function SessionMedia({ url, token, participants }: Props): JSX.Element {
       disposed = true;
       room.removeAllListeners();
       roomRef.current = null;
+      gameMedia.update([]);
       void room.disconnect(true);
     };
-  }, [url, token]);
+  }, [url, token, gameMedia]);
 
   useEffect(() => {
     const room = roomRef.current;
     const mount = tracksRef.current;
     if (!room || !mount) return;
     mount.replaceChildren();
+    gameMedia.update([room.localParticipant, ...room.remoteParticipants.values()].flatMap(participant =>
+      [...participant.trackPublications.values()].flatMap(publication => publication.track && !publication.isMuted
+        ? [{ participantId: participant.identity, local: participant === room.localParticipant, track: publication.track.mediaStreamTrack }] : [])));
     const cleanup: (() => void)[] = [];
     for (const participant of [room.localParticipant, ...room.remoteParticipants.values()]) {
       for (const publication of participant.trackPublications.values()) {
@@ -56,6 +67,7 @@ export function SessionMedia({ url, token, participants }: Props): JSX.Element {
         if (!track || publication.isMuted || (participant === room.localParticipant && track.kind === Track.Kind.Audio)) continue;
         const media = track.attach();
         media.autoplay = true;
+        if (track.kind === Track.Kind.Audio) media.muted = gameMedia.audioSuppressed();
         if (media instanceof HTMLVideoElement) {
           media.playsInline = true;
           media.muted = participant === room.localParticipant;
@@ -76,7 +88,7 @@ export function SessionMedia({ url, token, participants }: Props): JSX.Element {
       }
     }
     return () => { for (const dispose of cleanup) dispose(); };
-  }, [trackVersion, connected, participants]);
+  }, [trackVersion, connected, participants, gameMedia]);
 
   async function toggle(kind: 'mic' | 'camera'): Promise<void> {
     const room = roomRef.current;

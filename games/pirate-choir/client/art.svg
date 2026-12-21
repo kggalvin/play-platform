@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 550" fill="none">
+ <title>Outlaw transmitter</title>
+ <defs>
+  <pattern id="print" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(33)">
+   <circle cx="2" cy="2" r="1.45" fill="#ffbf0b"/>
+  </pattern>
+  <pattern id="screen" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(23)">
+   <path d="M1 0V6" stroke="#151311" stroke-width="2"/>
+  </pattern>
+  <g id="pulses" stroke="#151311">
+   <path d="M-65-59Q-117 0-66 60" stroke-width="9"/>
+   <path d="M-89-84Q-163-3-90 87" stroke-width="13"/>
+   <path d="M-111-107Q-208-6-116 111" stroke-width="17"/>
+   <path d="M-136-133Q-259-14-141 136" stroke-width="24"/>
+   <path d="M-164-156Q-305-19-171 160" stroke-width="26"/>
+   <path d="M-187-175Q-345-15-195 182" stroke-width="4"/>
+  </g>
+  <g id="bolt">
+   <path d="m0 0-44 89 40-8-93 109 25-69-40 15 59-120Z" fill="#ed3213"/>
+   <path d="m-48 15-49 110 29-10-13 31 50-88-27 9Z" fill="url(#print)"/>
+  </g>
+ </defs>
+ <g transform="translate(280 193) rotate(-5)">
+  <circle r="145" cy="-8" fill="#ed3213"/>
+  <circle r="143" cy="-8" fill="url(#print)"/>
+  <path d="M-27 35-68 281-123 345H118L70 289 28 42Z" fill="url(#screen)"/>
+  <use href="#pulses"/>
+  <use href="#pulses" transform="scale(-1 1)"/>
+  <use href="#bolt" transform="translate(-129 125)"/>
+  <use href="#bolt" transform="translate(125 125) scale(-1 1)"/>
+  <g stroke="#151311">
+   <path d="M-82 338-17 65H17L82 338" fill="#ffbf0b" stroke-width="12"/>
+   <path d="M-77 321 57 244-44 178 30 138-18 99 14 74M77 321-57 244 44 178-30 138 18 99-14 74" stroke-width="8"/>
+   <path d="M-76 324H76M-57 243H57M-48 178H48M-29 136H29" stroke-width="14"/>
+   <path d="M-42 86H42M-55 101H55M-37 51H37" stroke-width="8"/>
+   <path d="M-81 236H83M-54 170H54M-101 338H101" stroke-width="5"/>
+  </g>
+  <path d="M0-175V-44M-51-133H51M-35-106H35" stroke="#151311" stroke-width="5"/>
+  <circle r="58" fill="#151311"/>
+  <g fill="#ffbf0b">
+   <path d="M-27 9Q-47-34-5-41T29 10L20 21 14 36H6V25H2L-1 36H-7V25H-13V35H-18Z"/>
+   <path d="M-61-72-51-52 48 80 63 73ZM63-67 50-63-56 74-43 80Z"/>
+  </g>
+  <path d="M-30-15Q-15-16-6-8Q-9 9-22 6Q-30 0-30-15M26-14Q8-15 2-9Q6 10 19 6Q28 4 26-14M-3 3-10 17-2 14 4 17Z" fill="#151311"/>
+  <path d="M-14-33-6-35 -1-30 3-32 12-26M16-25 10-20" stroke="#151311" stroke-width="2"/>
+ </g>
+</svg>

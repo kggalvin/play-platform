@@ -22,6 +22,7 @@ test('HTTP registration publishes a launchable Game Card with strict auth and re
     title: 'Registration Test', description: 'A test of native game registration.',
     client: { entrypoint: './client.js', integrity }, server: { moduleId: 'org.test.runtime', version: '0.1.0' },
     players: { min: 1, max: 4 }, capabilities: { rendering: ['dom'], transports: ['authoritative-ws'], agentRoles: ['player'] },
+    tests: { gameplay: 'registration', unit: 'games/valid/dist/test/valid.test.js', players: 2 },
   };
   async function stage(name: string, changes: Record<string, unknown> = {}, runtime = true) {
     await mkdir(join(gamesDir, name));
@@ -33,6 +34,10 @@ test('HTTP registration publishes a launchable Game Card with strict auth and re
   await stage('valid'); await stage('missing-card', { title: '' }); await stage('client-only', {}, false);
   await stage('bad-hash', { client: { entrypoint: './client.js', integrity: `sha256-${'0'.repeat(64)}` } });
   await stage('bad-sdk', { sdkRange: '>=9.0.0 <10.0.0' });
+  // Publication requires declared suites and implemented capabilities.
+  await stage('missing-tests', { tests: undefined });
+  await stage('bad-selector', { tests: { gameplay: 'Not A Selector', unit: 'games/x/dist/test/x.test.js' } });
+  await stage('phantom-transport', { capabilities: { rendering: ['dom'], transports: ['authoritative-ws', 'p2p-webrtc-demo'], agentRoles: ['player'] } });
   await stage('partial-runtime');
   await writeFile(join(gamesDir, 'partial-runtime/runtime.js'), 'export const runtime={async create(){},async applyAction(){}};');
   await stage('linked');
@@ -52,7 +57,12 @@ test('HTTP registration publishes a launchable Game Card with strict auth and re
   });
   const requirements = await fetch(`${base}/api/games/requirements`);
   assert.equal(requirements.status, 200);
-  assert.ok((await requirements.json() as { manifest: { required: string[] } }).manifest.required.includes('title'));
+  const published = await requirements.json() as { manifest: { required: string[] }; tests: { required: boolean; playwright: { runOne: string } } };
+  assert.ok(published.manifest.required.includes('title'));
+  // The API must state the test obligation, not just enforce it.
+  assert.ok(published.manifest.required.includes('tests'));
+  assert.equal(published.tests.required, true);
+  assert.match(published.tests.playwright.runOne, /test:gameplay/);
   assert.equal((await post({ directory: 'valid' }, '')).status, 401);
   assert.equal((await post({ directory: 'valid' }, 'Bearer participant-token')).status, 401);
   assert.equal((await post({}, '', '/api/games/reload')).status, 401);
@@ -61,7 +71,8 @@ test('HTTP registration publishes a launchable Game Card with strict auth and re
     assert.equal((await post(body)).status, 400);
   }
   assert.equal((await post({ directory: 'x'.repeat(5000) })).status, 413);
-  for (const directory of ['missing-card', 'client-only', 'bad-hash', 'bad-sdk', 'partial-runtime', 'linked', 'absent']) {
+  for (const directory of ['missing-card', 'client-only', 'bad-hash', 'bad-sdk', 'partial-runtime', 'linked', 'absent',
+    'missing-tests', 'bad-selector', 'phantom-transport']) {
     assert.equal((await post({ directory })).status, 422, directory);
   }
   const registered = await post({ directory: 'valid' });

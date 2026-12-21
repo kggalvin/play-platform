@@ -9,6 +9,10 @@
     "test"
   ],
   "references": [
+    { "path": "../../games/marionettes" },
+    { "path": "../../games/sticky-fingers" },
+    { "path": "../../games/borrowed-voices" },
+    { "path": "../../games/pirate-choir" },
     { "path": "../../games/semantic" },
     { "path": "../../games/sherlock-hmmms" },
     { "path": "../../games/chatbots" },

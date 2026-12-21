@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "rootDir": ".", "outDir": "dist", "lib": ["ES2022", "DOM", "DOM.Iterable"], "allowJs": true, "checkJs": false },
+  "include": ["src", "test"], "references": [{ "path": "../contracts" }, { "path": "../game-runtime" }]
+}
