@@ -1,6 +1,7 @@
 .env
 node_modules/
 dist/
+*.tsbuildinfo
 apps/browser-shell/public/library/
 
 # Third-party source, models, and standalone imports retained only on the
