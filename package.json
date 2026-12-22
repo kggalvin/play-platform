@@ -29,7 +29,9 @@
     "clean": "tsc -b --clean packages/contracts packages/game-runtime packages/game-sdk services/session-service services/mcp-gateway games/movement games/graphogram && rm -rf apps/browser-shell/dist",
     "typecheck": "npm run build && npm run typecheck -w apps/browser-shell",
     "test": "npm run build && node --test \"scripts/*.test.mjs\" \"packages/*/dist/test/*.test.js\" \"services/*/dist/test/*.test.js\" \"games/*/dist/test/*.test.js\"",
-    "start": "./start.sh"
+    "start": "./start.sh",
+    "deck": "tsc -b services/session-service && node apps/game-deck/server.mjs",
+    "test:deck": "tsc -b services/session-service && node --test apps/game-deck/*.test.mjs"
   },
   "devDependencies": {
     "typescript": "^5.7.2",

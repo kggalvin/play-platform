@@ -1,3 +1,11 @@
+# Game Deck pilot
+
+One room code for Graphogram, Sherlock Hmmms and Sticky Fingers. The original Game Deck pages run inside a separate portal powered by Play Platform sessions.
+
+With [Game Brain](https://github.com/kggalvin/gamebrain) checked out beside this repository, run `npm ci` and `npm run deck` on Node 22. Open [the local portal](http://127.0.0.1:4317/). See [setup, controls and tests](apps/game-deck/README.md) and [the integration decision](docs/adr/ADR-010-game-deck.md). The existing Play Platform app still has its original start command.
+
+---
+
 # Play Platform Agent Development Kit v0.1.0
 Status: executable prototype with movement and Graphogram test games. Session
 state is in-memory; production media and external MCP wiring have remaining

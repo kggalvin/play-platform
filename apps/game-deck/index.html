@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Game Deck</title>
+<link rel="icon" href="/original/graphogram/games/gamebrain.svg">
+<link rel="stylesheet" href="/deck.css">
+<script type="module" src="/deck.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/original/graphogram/games/gamebrain.svg" alt="">Game Deck</div>
+  <button id="invite" title="Copy invitation link" hidden><span>Room </span><b id="code"></b><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M10 4V2H2v8h2"/></svg></button>
+  <div id="tools" hidden>
+    <button id="choose">Games</button>
+    <button id="leave">Leave</button>
+  </div>
+</header>
+<main id="home">
+  <div class="fan" aria-hidden="true">
+    <div><b>1</b><img src="/original/graphogram/games/graph.svg" alt=""><b>1</b></div>
+    <div><b>3</b><img src="/original/sherlock-hums/strings.svg" alt=""><b>3</b></div>
+    <div><b>2</b><img src="/original/graphogram/games/hmm.svg" alt=""><b>2</b></div>
+  </div>
+  <form id="entry">
+    <h1 id="heading">Join a room</h1>
+    <label id="codeLine">Room code
+      <input id="room" required placeholder="ABCD" pattern="[a-zA-Z]{4}" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false">
+    </label>
+    <label>Your name
+      <input id="name" maxlength="20" required placeholder="Name" autocomplete="nickname">
+    </label>
+    <button class="primary" id="go">Join room</button>
+    <button type="button" id="mode">Host a room</button>
+  </form>
+</main>
+<main id="lobby" hidden>
+  <section>
+    <h1 id="lobbyTitle">Pick a game</h1>
+    <p id="note"></p>
+    <div id="games"></div>
+  </section>
+  <aside>
+    <h2>In the room <span id="count"></span></h2>
+    <ul id="players"></ul>
+    <button id="copy">Copy local invite</button>
+  </aside>
+</main>
+<main id="stage" hidden>
+  <div id="loading" role="status">
+    <h2 id="progress"></h2>
+    <p id="reason"></p>
+    <button id="retry" hidden>Try again</button>
+  </div>
+</main>
+<dialog id="picker">
+  <div class="row"><h2>Switch games</h2><button id="close" aria-label="Close">×</button></div>
+  <p>Everyone moves with you. The current round will end.</p>
+  <div id="options"></div>
+</dialog>
+<dialog id="exit">
+  <h2 id="exitTitle"></h2>
+  <p id="exitNote"></p>
+  <div class="row"><button id="stay">Cancel</button><button id="confirm" class="primary">Leave</button></div>
+</dialog>
+<div id="flash" role="status" hidden></div>
+</body>
+</html>
