@@ -6,7 +6,7 @@ const active = new WeakMap();
 const seatMarker = 'game-deck.sherlock.guest';
 
 export function launch(iframe, {
-  game, host, name, gameCode, onReady, onExit, onError, onEntered, onInvite,
+  game, host, name, gameCode, onReady, onExit, onError, onEntered, onInvite, onClosed,
 }) {
   active.get(iframe)?.();
   const graph = game === 'graphogram';
@@ -27,10 +27,11 @@ export function launch(iframe, {
     iframe.removeAttribute('src');
   }
 
-  function finish(message) {
+  function finish(message, remote = false) {
     if (signal.aborted) return;
     cleanup();
-    if (message) onError(message);
+    if (remote && entered && !host && onClosed) onClosed(message);
+    else if (message) onError(message);
     else onExit();
   }
 
@@ -93,7 +94,7 @@ export function launch(iframe, {
         find('#admission').requestSubmit();
       }
       watch(() => {
-        if (find('#panel[open] #inside > [data-do=reset]')) return finish('The room has closed.');
+        if (find('#panel[open] #inside > [data-do=reset]')) return finish('The room has closed.', true);
         if (entered) return;
         if (find('#dialogError').textContent) return finish('Could not join Graphogram. Check the room with your host.');
         if (!code.hidden && validCode(code.textContent) && (host || !find('#panel').open)) enter(code.textContent);
@@ -121,7 +122,7 @@ export function launch(iframe, {
         if (entered) {
           if (studio.hidden) {
             try { sessionStorage.removeItem(seatMarker); } catch {}
-            finish();
+            finish(null, true);
           }
           return;
         }
@@ -141,7 +142,7 @@ export function launch(iframe, {
       if (host) find('#host').click();
       else find('#joinForm').requestSubmit();
       watch(() => {
-        if (find('#leave').hidden) return finish(entered ? null : status.textContent);
+        if (find('#leave').hidden) return finish(entered ? null : status.textContent, true);
         // A guest arrives with the hash already set. Only the host-approved
         // roster populates Copy, even when the eighth seat hides the button.
         const code = doc.location.hash.slice(1);

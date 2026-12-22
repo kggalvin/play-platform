@@ -128,11 +128,30 @@ def run(browser):
             assert page.inner_text("#code") == code
         assert host.evaluate("testTracks.length === 1 && testTracks[0].readyState === 'live'")
         assert guest.evaluate("testTracks[0].readyState === 'ended'")
-        host.click("#preview")
+        # A preview without sharing ends before launch. Neither seat should auto-start.
+        host.uncheck("#carry")
+        host.click('#games [data-game="graphogram"]')
+        for page in pages:
+            page.wait_for_selector('iframe[src*="graphogram"]')
+            page.wait_for_selector('#loading', state='hidden', timeout=30000)
+            page.frame_locator("iframe").locator('#cam[aria-pressed=false]').wait_for()
+            assert page.evaluate("testTracks.map(t=>t.kind + '/' + t.readyState)") == ["video/ended"]
+        host.click("#choose")
+        host.click('#options [data-game="lobby"]')
+        host.wait_for_selector("#lobby:visible")
         host.wait_for_function("testTracks[0].readyState==='ended'")
         host.click("#leave")
         host.click("#confirm")
         guest.wait_for_selector("#home:visible")
+        # Leaving must release hardware even if the server is unavailable.
+        enter(host, "No connection")
+        host.click("#preview")
+        host.wait_for_selector("#mirror:visible")
+        host.route("**/deck/leave", lambda route: route.abort())
+        host.click("#leave")
+        host.click("#confirm")
+        host.wait_for_selector("#home:visible")
+        assert host.evaluate("testTracks.map(t=>t.readyState)") == ["ended"]
         assert not errors, errors
         print("PASS. One session, three original screens and return to lobby.")
     except Exception:

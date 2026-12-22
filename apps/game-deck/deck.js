@@ -104,11 +104,12 @@ $('leave').onclick=()=>{
   $('exit').showModal()
 }
 $('stay').onclick=()=>$('exit').close()
-$('confirm').onclick=async()=>{
-  $('confirm').disabled=true
-  try{await call('leave');reset()}
-  catch(e){if(e.status===401)reset();else notice(e.message)}
-  finally{$('confirm').disabled=false}
+$('confirm').onclick=()=>{
+  const leaving=call('leave')
+  reset()
+  leaving.catch(e=>{
+    if(!token&&e.status!==401)notice('You’ve left. The server couldn’t confirm the room update.')
+  })
 }
 $('choose').onclick=()=>$('picker').showModal()
 $('close').onclick=()=>$('picker').close()
@@ -196,6 +197,18 @@ function start(){
       }
     },
     onError:failed,
+    async onClosed(message){
+      // A host switch can close native peers before the guest's next poll.
+      // Release the old game's video immediately and check the room once.
+      if(cycle!==run)return
+      camera.detach()
+      try{
+        const state=await call('state')
+        if(cycle!==run)return
+        if(state.epoch>epoch)return update(state)
+      }catch{ /* Fail closed when the room is unavailable. */ }
+      if(cycle===run)failed(message||'The game closed. You’re still in the room.')
+    },
     async onReady(code){
       if(!host||cycle!==run)return
       try{
