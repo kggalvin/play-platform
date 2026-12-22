@@ -6,6 +6,7 @@
 <title>Game Deck</title>
 <link rel="icon" href="/original/graphogram/games/gamebrain.svg">
 <link rel="stylesheet" href="/deck.css">
+<link rel="stylesheet" href="/friend.css">
 <script type="module" src="/deck.js"></script>
 </head>
 <body>
@@ -13,6 +14,7 @@
   <div class="brand"><img src="/original/graphogram/games/gamebrain.svg" alt="">Game Deck</div>
   <button id="invite" title="Copy invitation link" hidden><span>Room </span><b id="code"></b><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M10 4V2H2v8h2"/></svg></button>
   <div id="tools" hidden>
+    <button id="stopVideo" hidden aria-label="Stop camera in this room" title="Stop camera in this room"><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="13" height="14" rx="2"/><path d="M15 10l7-4v12l-7-4"/></svg> <span>Stop camera</span></button>
     <button id="choose">Games</button>
     <button id="leave">Leave</button>
   </div>
@@ -40,6 +42,37 @@
     <h1 id="lobbyTitle">Pick a game</h1>
     <p id="note"></p>
     <div id="games"></div>
+    <section id="studio">
+      <div class="studioHead"><h2>Green room</h2><button id="preview">Preview camera</button></div>
+      <div class="studioGrid">
+        <div>
+          <div class="portrait">
+            <div id="emptyPhoto" aria-hidden="true">
+              <svg viewBox="0 0 232 160" fill="none" stroke="currentColor"><path d="M18 38V18h20m156 0h20v20M18 122v20h20m156 0h20v-20"/><g transform="translate(116 75) rotate(-14)">
+              <ellipse rx="36" ry="45"/><ellipse rx="25" ry="45"/><ellipse rx="12" ry="45"/><path d="M0 -45V45M-36 0h72M-31 -23q31 12 62 0M-31 23q31 12 62 0M-16 -40q16 6 32 0M-16 40q16 6 32 0"/>
+              <path d="M-57 19Q-71 8-18-15M44-19C98-22 55 9-30 16Q-58 18-57 12" stroke-width="2"/></g></svg>
+            </div>
+            <video id="feed" muted playsinline></video>
+            <canvas id="mirror" width="640" height="480" hidden aria-label="Local video preview"></canvas>
+          </div>
+          <label class="keep"><input id="carry" type="checkbox" disabled> Keep camera on and share in games</label>
+          <p id="privacy"></p>
+          <div id="studioOptions" hidden>
+            <div id="props"></div>
+            <div class="row"><small>Drag pieces into place.</small><button id="clearProps" type="button">Clear</button></div>
+            <label>Size <input id="propSize" type="range" min="7" max="88" step="1"></label>
+            <label>Look <select id="tint"><option value="none">Natural</option><option value="grayscale(1) contrast(1.25)">Silver print</option><option value="sepia(.95) hue-rotate(155deg) saturate(3)">Cyanotype</option><option value="invert(1) hue-rotate(30deg)">Negative</option></select></label>
+          </div>
+        </div>
+        <div id="profile">
+          <label for="screenName">Display name</label>
+          <input id="screenName" maxlength="20" autocomplete="off">
+          <div id="friend"></div>
+          <button class="primary" id="save" disabled>Save profile</button>
+          <small id="profileNote">Your name and friend appear in the room.</small>
+        </div>
+      </div>
+    </section>
   </section>
   <aside>
     <h2>In the room <span id="count"></span></h2>

@@ -7,7 +7,7 @@ import { extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRooms } from './rooms.mjs'
 
-const assets = new Set(['index.html', 'deck.js', 'deck.css', 'launch.js'])
+const assets = new Set(['index.html', 'deck.js', 'deck.css', 'launch.js', 'studio.js', 'game-input.js', 'friend.js', 'friend.css'])
 const types = {
   '.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascript',
   '.css':'text/css', '.svg':'image/svg+xml', '.jpg':'image/jpeg', '.png':'image/png',
@@ -42,9 +42,13 @@ export async function portal(root = process.env.GAMEBRAIN_ROOT ?? resolve(import
       }
       if(!['GET','HEAD'].includes(req.method))return fail(405)
       const path = decodeURIComponent(new URL(req.url,address).pathname)
-      const original = path.startsWith('/original/')
+      // All native games have one camera entry point. Use the experiment's
+      // adapter there, keeping the sibling checkout intact.
+      const bridge = path==='/original/graphogram/inputs.js'
+      const raw = path==='/source/inputs.js'
+      const original = raw || (!bridge && path.startsWith('/original/'))
       const base = original?games:import.meta.dirname
-      const file = original?path.slice('/original/'.length):path==='/'?'index.html':path.slice(1)
+      const file = raw?'graphogram/inputs.js':bridge?'game-input.js':original?path.slice('/original/'.length):path==='/'?'index.html':path.slice(1)
       if(!(original?files:assets).has(file)||!Object.hasOwn(types,extname(file)))return fail(404)
       const source = await realpath(join(base,file))
       if(!source.startsWith(base+sep)||source!==join(base,file))return fail(404)

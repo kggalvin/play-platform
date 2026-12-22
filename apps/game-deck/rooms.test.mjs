@@ -29,7 +29,10 @@ async function start(t) {
       const keys = ['code', 'me', 'host', 'players', 'game', 'epoch', 'gameCode'];
       if (op === 'create' || op === 'join') keys.push('token');
       assert.deepEqual(Object.keys(data).sort(), keys.sort());
-      for (const p of data.players) assert.deepEqual(Object.keys(p).sort(), ['id', 'name']);
+      for (const p of data.players) {
+        assert.deepEqual(Object.keys(p).sort(), ['friend', 'id', 'name']);
+        if (p.friend !== null) assert.deepEqual(Object.keys(p.friend).sort(), ['icon', 'name', 'style']);
+      }
     }
     return data;
   };
@@ -45,7 +48,7 @@ test('switches retain the platform session, media room and seats across new inst
   assert.equal(host.epoch, 0);
   assert.equal(host.gameCode, null);
   const guest = await post('join', { code: host.code.toLowerCase(), name: 'Bea' });
-  assert.deepEqual(guest.players, [{ id: host.me, name: 'Ada' }, { id: guest.me, name: 'Bea' }]);
+  assert.deepEqual(guest.players, [{ id: host.me, name: 'Ada', friend: null }, { id: guest.me, name: 'Bea', friend: null }]);
   assert.notEqual(guest.me, host.me);
   assert.notEqual(guest.token, host.token);
   const games = ['graphogram', 'sherlock-hmmms', 'sticky-fingers', 'sticky-fingers', 'lobby'];
@@ -140,6 +143,70 @@ test('invalid input and duplicate names never take a seat', async t => {
   await post('join', { code: code + 'A', name: 'B' }, undefined, 400);
   await post('join', { code, name: 'x'.repeat(20) });
   assert.equal((await post('state', {}, token)).players.length, 2);
+});
+
+test('host and guests can update their own lobby profile. Friends are public and take no seats', async t => {
+  const post = await start(t);
+  const host = await post('create', { name: 'Host' });
+  const guest = await post('join', { code: host.code, name: 'Guest' });
+  const friend = { name: 'Echo', style: 'curious', icon: 'eye' };
+  const updated = await post('profile', {
+    name: '   Bea  ', friend: { ...friend, name: ' Echo ', secret: 'private' },
+    me: host.me, id: host.me, role: 'host',
+  }, guest.token);
+  const players = [guest.players[0], { id: guest.me, name: 'Bea', friend }];
+  assert.deepEqual(updated, {
+    players, code: host.code, epoch: 0, game: 'lobby', gameCode: null, host: host.me, me: guest.me,
+  });
+  assert.deepEqual((await post('state', {}, host.token)).players, players);
+  await post('switch', { game: 'graphogram' }, guest.token, 403);
+  const own = { name: 'z'.repeat(18), style: 'dry', icon: 'star' };
+  const both = await post('profile', { name: 'HOST', friend: own }, host.token);
+  assert.deepEqual(both.players, [{ id: host.me, name: 'HOST', friend: own }, players[1]]);
+  const renamed = await post('profile', { name: 'x'.repeat(20) }, host.token);
+  assert.deepEqual(renamed.players[0].friend, own);
+  const clear = await post('profile', { name: 'Bea', friend: null }, guest.token);
+  assert.equal(clear.players[1].friend, null);
+  assert.deepEqual(clear.players[0].friend, own);
+  for (let i = 0; i < 6; i++) {
+    const joined = await post('join', { code: host.code, name: 'Guest ' + i });
+    assert.deepEqual(joined.players.slice(0, 2), clear.players);
+  }
+  const final = await post('profile', { name: 'Bea', friend: { ...friend, style: 'bold', icon: 'orbit' } }, guest.token);
+  assert.equal(final.players.length, 8);
+  await post('leave', {}, guest.token);
+  await post('profile', { name: 'Gone', friend }, guest.token, 401);
+  const replacement = await post('join', { code: host.code, name: 'Bea' });
+  assert.equal(replacement.players.at(-1).friend, null);
+});
+
+test('profile validation is atomic and rejects unauthenticated edits and edits during games', async t => {
+  const post = await start(t);
+  const host = await post('create', { name: 'Ada' });
+  const guest = await post('join', { name: 'Bea', code: host.code });
+  const friend = { name: 'Echo', style: 'dry', icon: 'orbit' };
+  const before = await post('profile', { name: 'Bea', friend }, guest.token);
+  await post('profile', { name: 'Chris', friend }, undefined, 401);
+  await post('profile', { name: ' ADA ', friend: null }, guest.token, 409);
+  for (const name of [null, '', 'x'.repeat(21), 'two\nlines']) {
+    await post('profile', { name, friend: null }, guest.token, 400);
+  }
+  for (const invalid of [
+    false, [], {}, { ...friend, style: 'unknown' }, { ...friend, icon: 'bad' },
+    { ...friend, name: '' }, { ...friend, name: 'x'.repeat(19) }, { ...friend, name: 'a\nb' },
+  ]) {
+    await post('profile', { name: 'Chris', friend: invalid }, guest.token, 400);
+    assert.deepEqual(await post('state', {}, guest.token), before);
+  }
+  await post('switch', { game: 'graphogram' }, host.token);
+  for (const player of [guest, host]) {
+    await post('profile', { name: 'Chris', friend: null }, player.token, 409);
+  }
+  const lobby = await post('switch', { game: 'lobby' }, host.token);
+  assert.deepEqual(lobby.players, before.players);
+  const after = await post('profile', { name: 'Chris', friend: null }, guest.token);
+  assert.equal(after.epoch, lobby.epoch);
+  assert.deepEqual(after.players[1], { id: guest.me, name: 'Chris', friend: null });
 });
 
 test('polling refreshes a seat. Idle guests expire and an idle host closes the room', async t => {

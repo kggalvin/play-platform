@@ -4,7 +4,7 @@ import { MemoryDurableStore, MemoryEphemeralStore } from '../../services/session
 
 const maxSeats = 8;
 const idleMs = 10 * 60_000;
-const routes = new Set(['create', 'join', 'state', 'switch', 'ready', 'leave']);
+const routes = new Set(['create', 'join', 'state', 'profile', 'switch', 'ready', 'leave']);
 
 // The original game owns its rules and media. Each platform instance stores
 // only the host's native join code, published once at revision zero.
@@ -27,12 +27,28 @@ class RoomError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-function persona(name) {
+function cleanName(name, max) {
   const displayName = typeof name === 'string' ? name.normalize('NFC').trim() : '';
-  if (!displayName || displayName.length > 20 || /[\p{Cc}\u2028\u2029]/u.test(displayName)) {
-    throw new RoomError(400, 'Use a name of 1 to 20 characters.');
+  if (!displayName || displayName.length > max || /[\p{Cc}\u2028\u2029]/u.test(displayName)) {
+    throw new RoomError(400, `Use a name of 1 to ${max} characters.`);
+  }
+  return displayName;
+}
+
+function persona(name, players = [], ownId) {
+  const displayName = cleanName(name, 20);
+  if (players.some(p => p.participantId !== ownId && p.persona.displayName.toLowerCase() === displayName.toLowerCase())) {
+    throw new RoomError(409, 'That name is taken.');
   }
   return { displayName, icon: '' };
+}
+
+function friendProfile(value) {
+  if (value === null) return null;
+  if (!['curious', 'dry', 'bold'].includes(value.style) || !['eye', 'star', 'orbit'].includes(value.icon)) {
+    throw new RoomError(400, 'Choose a friend style and icon.');
+  }
+  return { name: cleanName(value.name, 18), style: value.style, icon: value.icon };
 }
 
 function letters(input, length) {
@@ -84,6 +100,7 @@ export function createRooms() {
     if (participant.role === 'host') return drop(room);
     await room.manager.leave(sessionId, participantId);
     await room.store.removeParticipant(participantId);
+    room.friends.delete(participantId);
     room.seen.delete(tokenHash);
     byToken.delete(tokenHash);
     // The default invite counts redemptions over its lifetime. Free a slot
@@ -119,7 +136,7 @@ export function createRooms() {
       config: { defaultGameId: 'lobby', livekitApiKey: 'deck', livekitApiSecret: randomBytes(32) },
     });
     const { session, inviteToken, host } = await manager.createSession();
-    const room = { code, manager, store, session, inviteToken, seen: new Map() };
+    const room = { code, manager, store, session, inviteToken, seen: new Map(), friends: new Map() };
     rooms.set(code, room);
     return { room, token: host.token };
   }
@@ -128,8 +145,8 @@ export function createRooms() {
     if (closed) throw new RoomError(503, 'Rooms are closed.');
     let room, token;
     if (op === 'create' || op === 'join') {
-      const identity = persona(body.name);
       if (op === 'create') {
+        const identity = persona(body.name);
         ({ room, token } = await create());
         await room.manager.join(room.session.sessionId, { token, persona: identity });
       } else {
@@ -139,11 +156,8 @@ export function createRooms() {
         if (!rooms.has(code)) throw new RoomError(404, 'Room not found or closed.');
         const players = await room.store.listParticipants(room.session.sessionId);
         if (players.length >= maxSeats) throw new RoomError(409, 'This room is full.');
-        if (players.some(p => p.persona.displayName.toLowerCase() === identity.displayName.toLowerCase())) {
-          throw new RoomError(409, 'That name is taken.');
-        }
         ({ token } = await room.manager.join(room.session.sessionId, {
-          inviteToken: room.inviteToken, persona: identity,
+          inviteToken: room.inviteToken, persona: persona(body.name, players),
         }));
       }
       byToken.set(SessionManager.hashToken(token), room);
@@ -156,6 +170,15 @@ export function createRooms() {
     if (!me) throw new RoomError(401, 'Room closed or session expired.');
     const { manager, session, store } = room;
     const { sessionId, hostParticipantId: host } = session;
+    if (op === 'profile') {
+      if (session.currentGameId !== 'lobby') throw new RoomError(409, 'Edit your profile in the lobby.');
+      const identity = persona(body.name, await store.listParticipants(sessionId), me.participantId);
+      const friend = body.friend === undefined ? room.friends.get(me.participantId) : friendProfile(body.friend);
+      // Validate both fields before updating the existing authenticated seat.
+      await manager.join(sessionId, { token, persona: identity });
+      if (friend) room.friends.set(me.participantId, friend);
+      else room.friends.delete(me.participantId);
+    }
     if (op === 'switch' || op === 'ready') {
       if (me.participantId !== host) throw new RoomError(403, 'Only the host can change games.');
       if ((op === 'ready' || body.epoch !== undefined) && body.epoch !== session.switchEpoch) {
@@ -180,7 +203,9 @@ export function createRooms() {
     return {
       ...(op === 'create' || op === 'join' ? { token } : {}),
       code: room.code, me: me.participantId, host,
-      players: people.map(p => ({ id: p.participantId, name: p.persona.displayName })),
+      players: people.map(p => ({
+        id: p.participantId, name: p.persona.displayName, friend: room.friends.get(p.participantId) ?? null,
+      })),
       game: session.currentGameId, epoch: session.switchEpoch, gameCode: payload.state.gameCode,
     };
   }

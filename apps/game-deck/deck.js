@@ -1,3 +1,5 @@
+import {studio} from './studio.js'
+import {friendPanel,icon} from './friend.js'
 import {launch} from './launch.js'
 
 const $=id=>document.getElementById(id)
@@ -19,6 +21,22 @@ function notice(text){
   $('flash').hidden=false
   noticeTimer=setTimeout(()=>$('flash').hidden=true,3800)
 }
+const camera=studio(notice)
+const friend=friendPanel($('friend'),{onChange:dirty})
+function dirty(){ $('save').disabled=false }
+$('screenName').oninput=dirty
+$('save').onclick=async()=>{
+  const before=token
+  $('save').disabled=true
+  try{
+    const data=await call('profile',{name:$('screenName').value.trim(),friend:friend.get()})
+    if(token!==before||inGame())return
+    update(data)
+    $('screenName').value=member(room.me)
+    notice('Profile saved')
+  }catch(e){$('save').disabled=false;notice(e.message)}
+}
+window.addEventListener('pagehide',()=>friend.close())
 async function call(op,body={}){
   const headers={'Content-Type':'application/json'}
   if(token)headers.Authorization='Bearer '+token
@@ -57,6 +75,9 @@ function reset(){
   token=''
   try{sessionStorage.removeItem(sessionKey)}catch{}
   stop()
+  camera.reset()
+  friend.close()
+  friend.set(null)
   room=null
   document.querySelectorAll('dialog[open]').forEach(d=>d.close())
   document.body.className=''
@@ -124,6 +145,7 @@ async function change(game){
 
 function stop(){
   cycle++
+  camera.detach()
   cleanup?.()
   cleanup=null
   $('stage').querySelector('iframe')?.remove()
@@ -149,6 +171,7 @@ function start(){
   $('stage').append(frame)
   function failed(message){
     if(cycle!==run)return
+    camera.off()
     stop()
     $('loading').hidden=false
     $('progress').textContent=label
@@ -162,6 +185,7 @@ function start(){
       if(cycle!==run)return
       clearTimeout(guard)
       $('loading').hidden=true
+      camera.attach(frame,game)
     },
     onExit(){
       if(cycle!==run)return
@@ -204,9 +228,15 @@ function update(next){
     document.title=(game?games[room.game][0]+' · ':'')+'Game Deck · '+room.code
     history.replaceState(null,'','/?room='+room.code)
     if(game){
+      camera.leavingLobby()
+      friend.close()
       const other=Object.keys(games).filter(id=>id!==room.game)
       $('options').replaceChildren(...[...other,'lobby'].map(id=>gameButton(id,true)))
     }else{
+      const mine=room.players.find(p=>p.id===room.me)
+      $('screenName').value=mine.name
+      friend.set(mine.friend)
+      $('save').disabled=true
       $('lobbyTitle').textContent=isHost()?'Pick a game':'You’re in'
       $('note').textContent=isHost()?'Join from another browser on this computer. Everyone moves with you.':
         member(room.host)+' will choose the game. Keep this tab open.'
@@ -223,7 +253,15 @@ function update(next){
       const li=document.createElement('li')
       const badge=document.createElement('small')
       badge.textContent=[p.id===room.me?'You':'',p.id===room.host?'Host':''].filter(Boolean).join(' · ')
-      li.append(p.name,badge)
+      const identity=document.createElement('div')
+      identity.textContent=p.name
+      if(p.friend){
+        const companion=document.createElement('small')
+        companion.className='companion'
+        companion.append(icon(p.friend.icon),p.friend.name+' · AI')
+        identity.append(companion)
+      }
+      li.append(identity,badge)
       return li
     }))
   }

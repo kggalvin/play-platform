@@ -47,7 +47,7 @@ def run(browser):
                 if r.status >= 400 and r.status != 401 else None)
         page.add_init_script("""
         if (top === window) window.testTracks = [];
-        else if (navigator.mediaDevices) {
+        if (navigator.mediaDevices) {
           const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
           navigator.mediaDevices.getUserMedia = async constraints => {
             const s = await capture(constraints);
@@ -74,6 +74,24 @@ def run(browser):
         guest.wait_for_selector("#players li:nth-child(2)")
         assert "Sam" in guest.inner_text("#players")
         screenshot(guest, "phone-lobby")
+        guest.fill("#screenName","Sam II")
+        guest.click(".friend-create")
+        guest.fill(".friend-name","Nova")
+        guest.select_option(".friend-style","dry")
+        guest.click('.friend-icons button[value="orbit"]')
+        guest.click("#save")
+        host.wait_for_function("document.querySelector('#players').innerText.includes('Nova')")
+        assert "Sam II" in host.inner_text("#players")
+        for page in pages:
+            assert page.evaluate("testTracks.length") == 0
+            page.click("#preview")
+            page.wait_for_selector("#mirror:visible")
+            page.check("#carry")
+            page.click('#props [data-id="lorgnon"]')
+            page.select_option("#tint","grayscale(1) contrast(1.25)")
+            page.wait_for_function("document.querySelector('#feed').currentTime > .3")
+            screenshot(page, "portrait-" + str(page.viewport_size['width']))
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         host.click('#games [data-game="graphogram"]')
         for game in ("graphogram", "sherlock-hmmms", "sticky-fingers"):
             if game != "graphogram":
@@ -85,19 +103,21 @@ def run(browser):
                 host.frame_locator("iframe").locator("#accept").click(timeout=20000)
             check(guest, game, code, "guest")
             assert guest.is_hidden("#choose")
-            if game == "graphogram":
-                for page in pages:
-                    for key in ("mic", "cam"):
-                        button = page.frame_locator("iframe").locator("#" + key)
-                        button.click()
-                        page.frame_locator("iframe").locator(
-                            "#" + key + "[aria-pressed=true]").wait_for()
-                    page.wait_for_function("testTracks.some(t=>t.kind==='video' && t.readyState==='live')")
+            camera = "#camera" if game == "sticky-fingers" else "#cam"
+            for page in pages:
+                page.frame_locator("iframe").locator(camera + "[aria-pressed=true]").wait_for(timeout=25000)
+                assert page.evaluate("testTracks.map(t=>t.kind + '/' + t.readyState)") == ["video/live"]
+            for page in pages:
+                page.frames[-1].wait_for_function("""() => {
+                  const clips = [...document.querySelectorAll("video")];
+                  return clips.filter(v => v.srcObject && v.videoWidth && v.currentTime > 0).length >= 2;
+                }""",timeout=22000)
             if game == "sherlock-hmmms":
-                for page in pages:
-                    page.wait_for_function("testTracks.every(t=>t.readyState==='ended')")
-                host.frame_locator("iframe").locator("#tiles .tile").nth(1).wait_for()
-                assert "Sam" in host.frames[-1].inner_text("#tiles")
+                assert "Sam II" in host.frames[-1].inner_text("#tiles")
+            if game == "sticky-fingers":
+                guest.frame_locator("iframe").locator("#camera").click()
+                guest.wait_for_function("testTracks[0].readyState==='ended'")
+                assert guest.is_hidden("#stopVideo")
             print(game, "joined on both screens", flush=True)
         host.click("#choose")
         host.click('#options [data-game="lobby"]')
@@ -106,6 +126,10 @@ def run(browser):
             assert page.locator("#players li").count() == 2
             assert page.locator("iframe").count() == 0
             assert page.inner_text("#code") == code
+        assert host.evaluate("testTracks.length === 1 && testTracks[0].readyState === 'live'")
+        assert guest.evaluate("testTracks[0].readyState === 'ended'")
+        host.click("#preview")
+        host.wait_for_function("testTracks[0].readyState==='ended'")
         host.click("#leave")
         host.click("#confirm")
         guest.wait_for_selector("#home:visible")
@@ -115,6 +139,9 @@ def run(browser):
         for i, page in enumerate(pages):
             screenshot(page, "problem-" + str(i))
             print(page.inner_text("body")[:240])
+            if len(page.frames)>1:
+                print(page.frames[-1].evaluate("Array.from(document.querySelectorAll('video'),v=>[v.className, v.videoWidth, v.videoHeight, v.currentTime])"))
+                print(page.frames[-1].inner_text("body")[:250])
         print(errors)
         raise
 
