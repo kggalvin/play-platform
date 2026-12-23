@@ -6,8 +6,20 @@ import { execFileSync } from 'node:child_process'
 import { extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRooms } from './rooms.mjs'
+import { WebSocketServer, WebSocket } from 'ws'
 
-const assets = new Set(['index.html', 'deck.js', 'deck.css', 'launch.js', 'studio.js', 'game-input.js', 'friend.js', 'friend.css'])
+const assets = new Set(['index.html', 'deck.js', 'deck.css', 'launch.js', 'studio.js', 'game-input.js', 'friend.js', 'friend.css',
+  'charades.js','charades.css','media.js','media.css','game-video.js'])
+const adapters = new Map([
+  ['/original/graphogram/inputs.js','game-input.js'],
+  ['/original/graphogram/lines.js','game-video.js'],
+  ['/original/sherlock-hums/mesh.js','game-video.js'],
+])
+const originals = new Map([
+  ['/source/inputs.js','graphogram/inputs.js'],
+  ['/original/graphogram/native-lines.js','graphogram/lines.js'],
+  ['/original/sherlock-hums/native-mesh.js','sherlock-hums/mesh.js'],
+])
 const types = {
   '.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascript',
   '.css':'text/css', '.svg':'image/svg+xml', '.jpg':'image/jpeg', '.png':'image/png',
@@ -42,14 +54,14 @@ export async function portal(root = process.env.GAMEBRAIN_ROOT ?? resolve(import
       }
       if(!['GET','HEAD'].includes(req.method))return fail(405)
       const path = decodeURIComponent(new URL(req.url,address).pathname)
-      // All native games have one camera entry point. Use the experiment's
-      // adapter there, keeping the sibling checkout intact.
-      const bridge = path==='/original/graphogram/inputs.js'
-      const raw = path==='/source/inputs.js'
-      const original = raw || (!bridge && path.startsWith('/original/'))
-      const base = original?games:import.meta.dirname
-      const file = raw?'graphogram/inputs.js':bridge?'game-input.js':original?path.slice('/original/'.length):path==='/'?'index.html':path.slice(1)
-      if(!(original?files:assets).has(file)||!Object.hasOwn(types,extname(file)))return fail(404)
+      // Same game code and relative imports. Only the device and outgoing
+      // video adapters change. Serve exactly one pinned SDK browser bundle.
+      const sdk = path==='/livekit.mjs'
+      const original = originals.has(path) || (!adapters.has(path) && path.startsWith('/original/'))
+      const base = sdk?resolve(import.meta.dirname,'../../node_modules/livekit-client/dist'):original?games:import.meta.dirname
+      const file = sdk?'livekit-client.esm.mjs':originals.get(path)??adapters.get(path)??
+        (original?path.slice('/original/'.length):path==='/'?'index.html':path.slice(1))
+      if((!sdk && !(original?files:assets).has(file))||!Object.hasOwn(types,extname(file)))return fail(404)
       const source = await realpath(join(base,file))
       if(!source.startsWith(base+sep)||source!==join(base,file))return fail(404)
       const meta = await stat(source)
@@ -66,7 +78,29 @@ export async function portal(root = process.env.GAMEBRAIN_ROOT ?? resolve(import
       else res.destroy()
     }
   })
-  server.on('close',()=>rooms.close())
+  const changes=new WebSocketServer({noServer:true,maxPayload:512,perMessageDeflate:false})
+  server.on('upgrade',(req,socket,head)=>{
+    const host=req.headers.host
+    if(req.url!=='/deck/events'||req.headers.origin!=='http://'+host||
+      !['localhost','127.0.0.1'].some(name=>host===name+':'+server.address().port))return socket.destroy()
+    changes.handleUpgrade(req,socket,head,client=>{
+      const timeout=setTimeout(()=>client.terminate(),4000)
+      let release
+      client.on('error',()=>client.terminate())
+      client.on('close',()=>{clearTimeout(timeout);release?.()})
+      client.once('message',(value,binary)=>{
+        clearTimeout(timeout)
+        const notify=ended=>{
+          if(ended)return client.close(4001,'Room closed')
+          if(client.readyState===WebSocket.OPEN)client.send('refresh')
+        }
+        if(!binary)release=rooms.subscribe(String(value),notify)
+        if(!release)return client.close(4003,'No active seat')
+        notify()
+      })
+    })
+  })
+  server.on('close',()=>{changes.close();rooms.close()})
   return server
 }
 

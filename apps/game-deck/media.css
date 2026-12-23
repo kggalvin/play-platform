@@ -1,0 +1,34 @@
+#games{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#games strong{font-size:clamp(.95rem,1.42vw,1.14rem);padding:12px 10px}
+#games img{aspect-ratio:1.45}
+#conversation #roomMedia{margin-top:1.75rem;border-top:1px solid var(--ink);padding-top:1rem}
+.broadcast{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-bottom:1rem}
+#liveState{font-size:1.35rem;font-weight:560;letter-spacing:-.045em;margin-right:auto}
+.broadcast button{padding:.48rem .77rem;font-size:.92rem}
+.broadcast button[aria-pressed=true]{background:#213f34;color:#fff;border-color:#213f34}
+.screening{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr));gap:6px}
+.screening figure{margin:0;min-width:0;border:1px solid var(--line);border-radius:4px;position:relative;display:grid;place-items:center;background:#eceee9;color:#667269;height:clamp(130px,21vw,220px);overflow:hidden}
+.screening figure:nth-child(4n+2){background:#f4e7de;color:#866556}
+.screening figure:nth-child(4n+3){background:#e1e9f1;color:#486c8a}
+.screening figure:nth-child(4n){background:#ebe4f5;color:#705288}
+.screening video{position:absolute;width:1px;height:1px;opacity:0}
+.screening b{font-size:3.5rem;font-weight:400;letter-spacing:-.05em}
+.screening figcaption{position:absolute;bottom:7px;left:7px;padding:3px 7px;background:#fff;color:#1f221f;font:500 .86rem/1.25 Arial,sans-serif;border-radius:3px;max-width:95%;overflow-wrap:anywhere}
+.screening canvas{height:100%;width:100%;object-fit:contain;position:absolute;bottom:0}
+.screening .mine canvas{transform:scaleX(-1)}
+.charades .screening{grid-template-columns:repeat(3,minmax(0,1fr))}
+.charades .screening figure{height:clamp(104px,13vw,160px)}
+.charades .screening .actor,.charades .screening figure:only-child{grid-column:1/-1;grid-row:1;height:clamp(220px,44vh,540px)}
+.charades .screening:has(figure:nth-child(2)):not(:has(.actor)) {grid-template-columns:repeat(2,minmax(0,1fr))}
+.charades .screening:has(figure:nth-child(2)):not(:has(.actor)) figure{height:clamp(150px,27vw,306px)}
+@media(max-width:680px){
+ #games{grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
+ #games strong{font-size:1rem;padding:.2rem .55rem .2rem .1rem}
+ #games img{height:68px;width:34%;padding:4%}
+ .screening{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .screening figure:only-child{grid-column:span 2}
+ #liveState{font-size:1.12rem}
+ .broadcast button{padding:.5rem;font-size:.82rem}
+ .charades .screening .actor,.charades .screening figure:only-child{height:clamp(150px,25vh,300px)}
+ .charades .screening figure{height:84px}
+}

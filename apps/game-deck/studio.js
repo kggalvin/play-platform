@@ -123,7 +123,8 @@ export function studio(notice) {
     $('carry').disabled=!raw
     $('studioOptions').hidden=!raw
     $('stopVideo').hidden=!raw
-    $('privacy').textContent=!raw?'Your camera is off.':$('carry').checked?
+    $('privacy').textContent=!raw?'Your camera is off.':$('studio').dataset.sharing==='yes'?
+      'Your cutout is visible to the room. A fallback crop can show some background.':$('carry').checked?
       'Private here. Everyone in each game will see you.':'Private preview. Stops when a game opens.'
   }
   function detach(){
@@ -142,7 +143,14 @@ export function studio(notice) {
     video.srcObject=null
     g.clearRect(0,0,width,height)
     $('carry').checked=false
+    $('studio').dispatchEvent(new Event('cameraoff'))
     controls()
+  }
+
+  function borrow(){
+    if(!raw||!canvas.captureStream)throw Error('Camera preview unavailable.')
+    output??=canvas.captureStream(20)
+    return output.getVideoTracks()[0].clone()
   }
   async function preview(){
     if(raw)return off()
@@ -181,8 +189,7 @@ export function studio(notice) {
     watch.observe(button,{attributes:true,attributeFilter:['disabled','aria-pressed']})
     client.deckVideo=()=>{
       if(lease!==session||!raw||!$('carry').checked)throw new DOMException('No active preview','AbortError')
-      output??=canvas.captureStream(20)
-      const track=output.getVideoTracks()[0].clone()
+      const track=borrow()
       tracks.add(track)
       return new client.MediaStream([track])
     }
@@ -218,8 +225,10 @@ export function studio(notice) {
   window.addEventListener('pagehide',off)
   controls()
   return {
-    off,attach,detach,
-    leavingLobby(){if(!$('carry').checked)off()},
+    off,attach,detach,borrow,
+    async ensure(){ if(!raw)await preview(); return !!raw },
+    sharing(visible){$('studio').dataset.sharing=visible?'yes':'no'; controls()},
+    onSwitch(){if(!$('carry').checked)off()},
     reset(){off();$('clearProps').click();$('tint').selectedIndex=0}
   }
 }

@@ -1,16 +1,20 @@
 import {studio} from './studio.js'
 import {friendPanel,icon} from './friend.js'
 import {launch} from './launch.js'
+import {mediaRoom} from './media.js'
+import {mountCharades} from './charades.js'
 
 const $=id=>document.getElementById(id)
 const games={
   graphogram:['Graphogram','graphogram/games/graph.svg'],
   'sherlock-hmmms':['Sherlock Hmmms','graphogram/games/hmm.svg'],
-  'sticky-fingers':['Sticky Fingers','sherlock-hums/strings.svg']
+  'sticky-fingers':['Sticky Fingers','sherlock-hums/strings.svg'],
+  charades:['Charades','playtest/charades.svg']
 }
 const sessionKey='game-deck.session'
 const invited=new URL(location.href).searchParams.get('room')?.toUpperCase()
 let room,token='',hosting=false,cycle=0,cleanup,pollTimer,noticeTimer,changing=false
+let events
 const isHost=()=>room && room.host===room.me
 const member=id=>room.players.find(p=>p.id===id)?.name
 const inGame=()=>!!room && room.game!=='lobby'
@@ -22,6 +26,8 @@ function notice(text){
   noticeTimer=setTimeout(()=>$('flash').hidden=true,3800)
 }
 const camera=studio(notice)
+const media=mediaRoom({call,camera,notice})
+let scene
 const friend=friendPanel($('friend'),{onChange:dirty})
 function dirty(){ $('save').disabled=false }
 $('screenName').oninput=dirty
@@ -72,9 +78,12 @@ $('entry').onsubmit=async event=>{
 
 function reset(){
   clearTimeout(pollTimer)
+  events?.close()
+  events=null
   token=''
   try{sessionStorage.removeItem(sessionKey)}catch{}
   stop()
+  media.close()
   camera.reset()
   friend.close()
   friend.set(null)
@@ -146,6 +155,13 @@ async function change(game){
 
 function stop(){
   cycle++
+  if(scene){
+    const video=$('roomMedia')
+    scene.destroy()
+    scene=null
+    $('conversation').append(video)
+    $('charades').hidden=true
+  }
   camera.detach()
   cleanup?.()
   cleanup=null
@@ -156,6 +172,18 @@ function start(){
   if(!inGame())return
   const {game,epoch,gameCode}=room
   const host=isHost(),label=games[game][0],run=cycle
+  if(game==='charades'){
+    $('loading').hidden=true
+    $('charades').hidden=false
+    scene=mountCharades({
+      element:$('charades'),video:$('roomMedia'),
+      async submit(type,payload){
+        const result=await call('action',{epoch,actionId:crypto.randomUUID(),type,payload})
+        if(cycle===run)update(result)
+      }
+    })
+    return
+  }
   $('loading').hidden=false
   $('retry').hidden=true
   $('retry').textContent='Try again'
@@ -181,7 +209,7 @@ function start(){
   }
   const guard=setTimeout(()=>failed('Connection timed out. Try joining again.'),45000)
   const release=launch(frame,{
-    game,host,name:member(room.me),gameCode,onInvite:copy,
+    game,host,name:member(room.me),gameCode,onInvite:copy,relay:media.relay(),
     onEntered(){
       if(cycle!==run)return
       clearTimeout(guard)
@@ -223,11 +251,13 @@ $('retry').onclick=()=>isHost()?change(room.game):start()
 
 function update(next){
   if(room && (next.epoch<room.epoch||
+    next.epoch===room.epoch && next.revision<room.revision||
     next.epoch===room.epoch && room.gameCode&&!next.gameCode))return
   const previous=room
   room=next
   const switched=room.epoch!==previous?.epoch
   const game=inGame()
+  media.update(next)
   if(switched){
     $('picker').close()
     document.body.className=game?'signed playing':'signed'
@@ -240,8 +270,8 @@ function update(next){
     $('code').textContent=room.code
     document.title=(game?games[room.game][0]+' · ':'')+'Game Deck · '+room.code
     history.replaceState(null,'','/?room='+room.code)
+    if(previous)camera.onSwitch()
     if(game){
-      camera.leavingLobby()
       friend.close()
       const other=Object.keys(games).filter(id=>id!==room.game)
       $('options').replaceChildren(...[...other,'lobby'].map(id=>gameButton(id,true)))
@@ -279,9 +309,26 @@ function update(next){
     }))
   }
   if(switched||(!isHost()&&!previous?.gameCode&&room.gameCode))start()
+  scene?.update(next)
 }
 
 function watch(){
+  const before=token
+  const url=new URL('/deck/events',location.href)
+  url.protocol=location.protocol==='https:'?'wss:':'ws:'
+  const socket=events=new WebSocket(url)
+  socket.onopen=()=>{if(token===before)socket.send(before)}
+  socket.onmessage=()=>{if(events===socket)checkRoom(0)}
+  socket.onclose=e=>{
+    if(events!==socket||token!==before)return
+    events=null
+    if(e.code===4001){reset();notice('Room closed.');return}
+    checkRoom(0)
+  }
+  checkRoom(850)
+}
+
+function checkRoom(delay){
   clearTimeout(pollTimer)
   const before=token
   pollTimer=setTimeout(async()=>{
@@ -293,8 +340,8 @@ function watch(){
       if(e.status===401){reset();notice(e.message);return}
       notice('Reconnecting to the room…')
     }
-    if(token===before)watch()
-  },850)
+    if(token===before)checkRoom(events?.readyState===WebSocket.OPEN?2500:850)
+  },delay)
 }
 
 async function boot(){
@@ -308,7 +355,7 @@ async function boot(){
     let data=await call('state')
     // The host browser owned the old peer. A reload needs a fresh launch,
     // even if the same title was playing, so guests cannot reach a stale room.
-    if(data.me===data.host&&data.game!=='lobby'){
+    if(data.me===data.host&&!['lobby','charades'].includes(data.game)){
       data=await call('switch',{epoch:data.epoch,game:data.game})
     }
     update(data)

@@ -30,12 +30,17 @@
     "typecheck": "npm run build && npm run typecheck -w apps/browser-shell",
     "test": "npm run build && node --test \"scripts/*.test.mjs\" \"packages/*/dist/test/*.test.js\" \"services/*/dist/test/*.test.js\" \"games/*/dist/test/*.test.js\"",
     "start": "./start.sh",
-    "deck": "tsc -b services/session-service && node apps/game-deck/server.mjs",
-    "test:deck": "tsc -b services/session-service && node --test apps/game-deck/*.test.mjs"
+    "deck": "tsc -b services/session-service games/charades && node apps/game-deck/server.mjs",
+    "test:deck": "tsc -b services/session-service games/charades && node --test apps/game-deck/*.test.mjs",
+    "studio": "tsc -b services/session-service games/charades && bash scripts/deck-studio.sh"
   },
   "devDependencies": {
-    "typescript": "^5.7.2",
     "@types/node": "^22.10.2",
-    "@types/ws": "^8.5.14"
+    "@types/ws": "^8.5.14",
+    "typescript": "^5.7.2"
+  },
+  "dependencies": {
+    "livekit-client": "^2.15.5",
+    "ws": "^8.18.0"
   }
 }

@@ -1,0 +1,60 @@
+/* Charades keeps Game Brain’s ink, paper, typography and stage proportions. */
+@font-face{font-family:ChPress;src:url(/original/sherlock-hums/fonts/anton.woff2);font-display:swap}
+@font-face{font-family:ChParty;src:url(/original/sherlock-hums/fonts/dm-sans.woff2);font-weight:100 1000;font-display:swap}
+@font-face{font-family:ChIndex;src:url(/original/sherlock-hums/fonts/ibm-plex-mono.woff2);font-display:swap}
+#charades{height:100%}
+.charades{
+  --ink:#23176c;--lilac:#eddaf4;--spot:#f7fd91;--violet:#3929d4;
+  height:100%;overflow:auto;background:var(--lilac);color:var(--ink);
+  font:17px/1.3 ChParty,Arial,sans-serif;letter-spacing:-.02em
+}
+.ch-page{width:min(1200px,93%);margin:auto;padding:1.8vh 0 2vh}
+.charades h1{font:clamp(65px,min(9vw,11vh),122px)/1.14 ChPress,Impact,sans-serif;text-transform:uppercase;letter-spacing:-.028em;margin:0 0 1.8vh;color:var(--violet)}
+.ch-layout{display:grid;grid-template-columns:53% minmax(0,1fr);gap:4vw;align-items:start}
+.charades .ch-cast{min-width:0}
+.charades .screening figure[data-id]{border-radius:0;background-color:var(--violet);color:var(--lilac)}
+.charades .screening figure.actor figcaption{background:var(--spot);color:var(--ink)}
+.ch-line,.ch-deck{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ch-line{border-block:1px solid;padding:10px 0;font:16px ChIndex,monospace}
+.ch-last{color:#b01640}
+.ch-board h2{font:590 clamp(30px,3.6vw,51px)/1.1 ChParty,Arial,sans-serif;letter-spacing:-.04em;overflow-wrap:anywhere;margin:20px 0 0}
+.ch-board p{color:inherit;margin-top:14px;overflow-wrap:anywhere}
+.ch-board p:empty{display:none}
+.ch-board :is(button,input,textarea){
+  font:inherit;font-size:16px;color:inherit;border:1px solid currentColor;border-radius:0;
+  padding:9px 12px;min-height:42px;letter-spacing:-.016em
+}
+.ch-board input,.ch-board textarea{width:100%;min-width:0;height:auto;background:#fff;resize:vertical}
+.ch-board button{font-weight:580;overflow-wrap:anywhere}
+.ch-board button:hover:enabled{background:var(--ink);color:var(--lilac)}
+.ch-board .ch-primary{margin-top:20px;width:100%;background:var(--violet);color:white;border-color:var(--violet);font-size:18px;min-height:50px}
+.ch-board .ch-primary:hover:enabled{background:var(--spot);color:var(--ink)}
+.ch-board [data-ctl=guesser]{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin-top:15px}
+.ch-board [data-ctl=scores]{margin:16px 0 10px}
+.ch-board [data-ctl=scores]>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 9px;border-top:1px solid #23176c55;overflow-wrap:anywhere;padding:8px 0}
+.ch-board [data-ctl=scores] span:nth-child(2){font:14px ChIndex,monospace;text-align:right}
+.ch-board [data-ctl=scores] span:nth-child(3):last-child{grid-column:1/-1}
+.ch-board [data-ctl=scores] button{background:var(--spot);color:var(--ink);grid-column:2;min-height:36px;padding:6px 12px}
+.ch-board [data-ctl=scores] button:hover{background:var(--ink);color:var(--spot)}
+.ch-board details{border-top:1px solid;margin-top:16px}
+.ch-board summary{cursor:pointer;font-weight:600;padding:12px 0}
+.ch-board [data-ctl=settings]{display:grid;gap:12px}
+.ch-board label{font-size:16px}
+.ch-board label:first-child{grid-template-columns:1fr 96px;align-items:center}
+.ch-deck{font-size:14px}
+.ch-deck button{border:0;padding:0;text-decoration:underline;text-underline-offset:3px}
+.ch-board [data-ctl=end]{margin-top:10px;width:100%}
+.ch-board [data-ctl=status]{font-size:15px}
+@media(max-width:760px){
+  .charades{font-size:16px}
+  .ch-page{padding-top:14px}
+  .charades h1{font-size:clamp(51px,14vw,87px);margin-bottom:14px}
+  .ch-layout{grid-template-columns:minmax(0,1fr);gap:16px}
+  .ch-board h2{font-size:clamp(27px,6.4vw,36px);margin-top:10px}
+  .ch-board p{margin-top:8px}
+  .ch-line{font-size:14px;padding:8px 0}
+}
+.ch-assist{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
+.ch-assist button{background:var(--spot)}
+.ch-assist :is(small,p){grid-column:1/-1;color:var(--ink);font-size:14px;margin:0}
+.ch-board [data-ctl=pace]{text-align:left;padding:0;min-height:30px;border:none;text-decoration:underline;text-underline-offset:3px}

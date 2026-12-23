@@ -1,12 +1,12 @@
-// Each original owns its media and peer connections. Only the portal shares
-// invitations. The three-letter peer code belongs to one game instance.
+// The original games keep their private audio and control channels.
+// The three-letter peer code belongs to one game instance.
 const games = new Set(['graphogram', 'sherlock-hmmms', 'sticky-fingers']);
 const validCode = code => typeof code === 'string' && /^[A-Z]{3}$/.test(code);
 const active = new WeakMap();
 const seatMarker = 'game-deck.sherlock.guest';
 
 export function launch(iframe, {
-  game, host, name, gameCode, onReady, onExit, onError, onEntered, onInvite, onClosed,
+  game, host, name, gameCode, onReady, onExit, onError, onEntered, onInvite, onClosed, relay,
 }) {
   active.get(iframe)?.();
   const graph = game === 'graphogram';
@@ -48,6 +48,7 @@ export function launch(iframe, {
   }
 
   function bind(doc) {
+    if(relay)doc.defaultView.deckRelay=relay
     const find = selector => doc.querySelector(selector);
     const watch = (check, ...selectors) => {
       observer = new MutationObserver(check);

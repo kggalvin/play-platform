@@ -23,7 +23,7 @@ def enter(page, name, code=None):
     page.wait_for_selector("#lobby:visible")
 
 
-def check(page, game, code, name):
+def check(page, game, code):
     page.wait_for_selector("#stage:visible")
     page.wait_for_selector("#loading", state="hidden", timeout=30000)
     assert page.locator("#stage iframe").count() == 1
@@ -33,16 +33,17 @@ def check(page, game, code, name):
     assert page.frames[-1].url.startswith(url + "original/")
     assert page.frames[-1].locator("body").is_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    screenshot(page, name + "-" + game)
 
 
 def run(browser):
     pages = []
     errors = []
+    grants = []
     for width, height in ((1280, 800), (390, 844)):
         page = browser.new_page(viewport=dict(width=width, height=height))
         page.set_default_timeout(12000)
         page.on("pageerror", lambda e: errors.append(str(e)[:180]))
+        page.on("request", lambda r: grants.append(r.url) if r.url.endswith("/deck/media") else None)
         page.on("response", lambda r: print("HTTP", r.status, r.url.split("?")[0][:110])
                 if r.status >= 400 and r.status != 401 else None)
         page.add_init_script("""
@@ -82,6 +83,11 @@ def run(browser):
         guest.click("#save")
         host.wait_for_function("document.querySelector('#players').innerText.includes('Nova')")
         assert "Sam II" in host.inner_text("#players")
+        shared = not host.is_hidden("#roomMedia")
+        if shared:
+            for page in pages:
+                page.wait_for_selector("#roomCam:enabled")
+        before = len(grants)
         for page in pages:
             assert page.evaluate("testTracks.length") == 0
             page.click("#preview")
@@ -92,16 +98,27 @@ def run(browser):
             page.wait_for_function("document.querySelector('#feed').currentTime > .3")
             screenshot(page, "portrait-" + str(page.viewport_size['width']))
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if shared:
+            # Preview is local until the player clicks Share.
+            for page in pages:
+                assert page.locator("#tiles canvas:visible").count() == 0
+                page.click("#roomCam")
+            for page in pages:
+                page.wait_for_function("""() => [...document.querySelectorAll('#tiles video')]
+                     .filter(v => v.videoWidth === 640 && v.currentTime > 0).length === 2""", timeout=18000)
+            screenshot(host,"live-room")
+            screenshot(guest,"live-mobile")
+            print("Shared cutouts reached both screens", flush=True)
         host.click('#games [data-game="graphogram"]')
         for game in ("graphogram", "sherlock-hmmms", "sticky-fingers"):
             if game != "graphogram":
                 host.click("#choose")
                 host.click('#options [data-game="' + game + '"]')
                 guest.wait_for_selector('iframe[src*="' + game + '"]')
-            check(host, game, code, "host")
+            check(host, game, code)
             if game == "sticky-fingers":
                 host.frame_locator("iframe").locator("#accept").click(timeout=20000)
-            check(guest, game, code, "guest")
+            check(guest, game, code)
             assert guest.is_hidden("#choose")
             camera = "#camera" if game == "sticky-fingers" else "#cam"
             for page in pages:
@@ -112,6 +129,8 @@ def run(browser):
                   const clips = [...document.querySelectorAll("video")];
                   return clips.filter(v => v.srcObject && v.videoWidth && v.currentTime > 0).length >= 2;
                 }""",timeout=22000)
+            screenshot(host, "host-" + game)
+            screenshot(guest, "guest-" + game)
             if game == "sherlock-hmmms":
                 assert "Sam II" in host.frames[-1].inner_text("#tiles")
             if game == "sticky-fingers":
@@ -119,6 +138,38 @@ def run(browser):
                 guest.wait_for_function("testTracks[0].readyState==='ended'")
                 assert guest.is_hidden("#stopVideo")
             print(game, "joined on both screens", flush=True)
+        host.click("#choose")
+        host.click('#options [data-game="charades"]')
+        for page in pages:
+            page.wait_for_selector(".charades")
+            assert page.locator("iframe").count() == 0
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if shared:
+            guest.wait_for_function("""() => document.querySelector('#tiles .mine video').srcObject === null &&
+                document.querySelector('#tiles figure:not(.mine) video').currentTime > .1""", timeout=18000)
+            assert len(grants) == before, "Media session was recreated on game switch"
+            guest.click("#roomCam")
+            host.wait_for_function("""() => document.querySelector(
+                '#tiles figure:not(.mine) video').currentTime > .4""", timeout=18000)
+        host.click('[data-ctl="director"] summary')
+        host.fill('[data-ctl="duration"]',"45")
+        host.fill('[data-ctl="deck"]',"Threading a needle")
+        host.click('[data-ctl="settings"] button:not([type=button])')
+        host.wait_for_function("document.querySelector('[data-ctl=size]').textContent==='1 active prompt'")
+        host.click('[data-ctl="director"] summary')
+        host.click('[data-ctl="next"]')
+        for page in pages:
+            page.wait_for_function("document.querySelector('[data-ctl=turn]').textContent==='Round 1'")
+        actor, guesser = (host, guest) if host.is_visible('[data-ctl="pass"]') else (guest, host)
+        assert actor.inner_text('[data-ctl="prompt"]') == "Threading a needle"
+        assert "Threading a needle" not in guesser.inner_text(".charades")
+        host.evaluate("document.querySelector('.charades').scrollTop=0")
+        screenshot(host,"cast")
+        screenshot(guest,"cast-mobile")
+        guesser.fill('[data-ctl="guess"]',"Threading a needle")
+        guesser.press('[data-ctl="guess"]',"Enter")
+        host.wait_for_selector('[data-ctl="next"]')
+        print("Charades guest and actor saw independent views and scored", flush=True)
         host.click("#choose")
         host.click('#options [data-game="lobby"]')
         for page in pages:
@@ -128,6 +179,9 @@ def run(browser):
             assert page.inner_text("#code") == code
         assert host.evaluate("testTracks.length === 1 && testTracks[0].readyState === 'live'")
         assert guest.evaluate("testTracks[0].readyState === 'ended'")
+        if shared:
+            assert guest.evaluate("testTracks.length===2 && testTracks[1].readyState==='ended'")
+            assert host.evaluate("!document.querySelector('#tiles .mine video').srcObject")
         # A preview without sharing ends before launch. Neither seat should auto-start.
         host.uncheck("#carry")
         host.click('#games [data-game="graphogram"]')
@@ -135,7 +189,8 @@ def run(browser):
             page.wait_for_selector('iframe[src*="graphogram"]')
             page.wait_for_selector('#loading', state='hidden', timeout=30000)
             page.frame_locator("iframe").locator('#cam[aria-pressed=false]').wait_for()
-            assert page.evaluate("testTracks.map(t=>t.kind + '/' + t.readyState)") == ["video/ended"]
+            captures = 2 if shared and page == guest else 1
+            assert page.evaluate("testTracks.map(t=>t.kind + '/' + t.readyState)") == ["video/ended"] * captures
         host.click("#choose")
         host.click('#options [data-game="lobby"]')
         host.wait_for_selector("#lobby:visible")
@@ -153,7 +208,7 @@ def run(browser):
         host.wait_for_selector("#home:visible")
         assert host.evaluate("testTracks.map(t=>t.readyState)") == ["ended"]
         assert not errors, errors
-        print("PASS. One session, three original screens and return to lobby.")
+        print("PASS. One session, three original games, Charades and return to lobby.")
     except Exception:
         for i, page in enumerate(pages):
             screenshot(page, "problem-" + str(i))

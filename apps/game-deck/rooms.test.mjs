@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { randomBytes } from 'node:crypto';
 import { MemoryDurableStore } from '../../services/session-service/dist/src/store.js';
 import { createRooms } from './rooms.mjs';
 
-async function start(t) {
-  const rooms = createRooms();
+async function start(t, env = {}) {
+  const rooms = createRooms(env);
   const server = createServer(rooms.handle);
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
   t.after(async () => {
@@ -25,8 +26,11 @@ async function start(t) {
     if (status !== 200) {
       assert.deepEqual(Object.keys(data), ['error']);
       assert.ok(data.error);
+    } else if (op === 'media') {
+      assert.deepEqual(Object.keys(data).sort(), data.url ? ['token', 'url'] : ['url']);
     } else {
-      const keys = ['code', 'me', 'host', 'players', 'game', 'epoch', 'gameCode'];
+      const keys = ['code', 'me', 'host', 'players', 'game', 'epoch', 'gameCode', 'mediaEnabled'];
+      if (data.game === 'charades') keys.push('scene', 'revision');
       if (op === 'create' || op === 'join') keys.push('token');
       assert.deepEqual(Object.keys(data).sort(), keys.sort());
       for (const p of data.players) {
@@ -134,7 +138,7 @@ test('invalid input and duplicate names never take a seat', async t => {
   const post = await start(t);
   await post('bad', {}, undefined, 404);
   await post('create', '{', undefined, 400);
-  await post('create', { name: 'x'.repeat(4100) }, undefined, 413);
+  await post('create', { name: 'x'.repeat(32768) }, undefined, 413);
   for (const name of ['', '    ', false, 'x'.repeat(21), 'two\nlines']) {
     await post('create', { name }, undefined, 400);
   }
@@ -156,7 +160,7 @@ test('host and guests can update their own lobby profile. Friends are public and
   }, guest.token);
   const players = [guest.players[0], { id: guest.me, name: 'Bea', friend }];
   assert.deepEqual(updated, {
-    players, code: host.code, epoch: 0, game: 'lobby', gameCode: null, host: host.me, me: guest.me,
+    players, code: host.code, epoch: 0, game: 'lobby', gameCode: null, host: host.me, me: guest.me, mediaEnabled: false,
   });
   assert.deepEqual((await post('state', {}, host.token)).players, players);
   await post('switch', { game: 'graphogram' }, guest.token, 403);
@@ -223,4 +227,149 @@ test('polling refreshes a seat. Idle guests expire and an idle host closes the r
   now += 9 * 60_000;
   await post('state', {}, another.token, 401);
   await post('join', { name: 'C', code: host.code }, undefined, 404);
+});
+
+const livekit = {
+  DECK_LIVEKIT_KEY: 'deck-test',
+  DECK_LIVEKIT_SECRET: randomBytes(32).toString('hex'),
+  DECK_LIVEKIT_URL: 'ws://127.0.0.1:17980',
+};
+
+test('only active seats can get a short-lived grant for their own persistent media room', async t => {
+  const post = await start(t, livekit);
+  const host = await post('create', { name: 'Mira' });
+  const guest = await post('join', { code: host.code, name: 'Sam' });
+  const other = await post('create', { name: 'Mira' });
+  assert.ok(host.mediaEnabled && guest.mediaEnabled);
+  await post('media', { code: host.code, me: host.me }, undefined, 401);
+  await post('media', {}, 'invalid', 401);
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(livekit.DECK_LIVEKIT_SECRET),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  async function grant(seat) {
+    const now = Math.floor(Date.now() / 1000);
+    const { url, token } = await post('media', {
+      participantId: other.me, mediaRoomId: 'other-room', roomAdmin: true, canPublishData: true,
+    }, seat.token);
+    assert.equal(url, livekit.DECK_LIVEKIT_URL);
+    assert.notEqual(token, seat.token);
+    const [header, payload, signature] = token.split('.');
+    assert.equal(await crypto.subtle.verify('HMAC', key, Buffer.from(signature, 'base64url'),
+      enc.encode(header + '.' + payload)), true);
+    const decode = text => JSON.parse(Buffer.from(text, 'base64url'));
+    assert.deepEqual(decode(header), { alg: 'HS256', typ: 'JWT' });
+    const claims = decode(payload);
+    assert.equal(claims.sub, seat.me);
+    assert.equal(claims.iss, livekit.DECK_LIVEKIT_KEY);
+    assert.ok(claims.nbf <= now && claims.exp > now && claims.exp <= now + 121);
+    assert.ok(claims.video.room && claims.video.room !== 'other-room');
+    assert.deepEqual(claims.video, {
+      room: claims.video.room, roomJoin: true, canSubscribe: true,
+      canPublish: true, canPublishSources: ['camera', 'microphone'], canPublishData: false,
+    });
+    await post('state', {}, token, 401);
+    return claims.video.room;
+  }
+  const mediaRoom = await grant(host);
+  assert.equal(await grant(guest), mediaRoom);
+  assert.notEqual(await grant(other), mediaRoom);
+  await post('profile', { name: 'Sam II' }, guest.token);
+  for (const game of ['graphogram', 'sherlock-hmmms', 'lobby']) {
+    assert.equal((await post('switch', { game }, host.token)).mediaEnabled, true);
+    assert.equal(await grant(host), mediaRoom);
+    assert.equal(await grant(guest), mediaRoom);
+  }
+  await post('leave', {}, guest.token);
+  await post('media', {}, guest.token, 401);
+  const late = await post('join', { code: host.code, name: 'Sam' });
+  assert.notEqual(late.me, guest.me);
+  assert.equal(await grant(late), mediaRoom);
+  await post('leave', {}, host.token);
+  await post('media', {}, host.token, 401);
+  await post('media', {}, late.token, 401);
+});
+
+test('missing or unusable media configuration keeps rooms playable without issuing grants', async t => {
+  for (const env of [
+    {}, { ...livekit, DECK_LIVEKIT_SECRET: '' },
+    { ...livekit, DECK_LIVEKIT_URL: 'ws://nonlocal.example' },
+    { ...livekit, DECK_LIVEKIT_URL: 'wss://user:password@example.com' },
+    { ...livekit, DECK_LIVEKIT_URL: 'not a url' },
+  ]) {
+    const post = await start(t, env);
+    const host = await post('create', { name: 'Mira' });
+    assert.equal(host.mediaEnabled, false);
+    assert.deepEqual(await post('media', {}, host.token), { url: null });
+    await post('media', {}, undefined, 401);
+    assert.equal((await post('switch', { game: 'graphogram' }, host.token)).mediaEnabled, false);
+  }
+});
+
+test('Charades keeps prompts private until reveal, scores a correct guess once and fences old actions', async t => {
+  const post = await start(t);
+  const host = await post('create', { name: 'A' });
+  const guest = await post('join', { code: host.code, name: 'B' });
+  const { epoch, revision, scene } = await post('switch', { game: 'charades' }, host.token);
+  assert.equal(revision, 0);
+  assert.equal(scene.phase, 'idle');
+  const action = (player, actionId, type, payload = {}, status = 200) =>
+    post('action', { epoch, actionId, type, payload }, player.token, status);
+  await action(guest, 'guest-ready', 'ready');
+  await action(host, 'host-ready', 'ready');
+  await action(guest, 'forged-start', 'next', { turn: scene.turn }, 409);
+  const started = await action(host, 'start-round', 'next', { turn: scene.turn });
+  assert.equal(started.scene.actor, guest.me);
+  assert.equal(started.scene.phase, 'playing');
+  assert.equal(started.revision, 3);
+  assert.ok(!Object.hasOwn(started.scene, 'prompt'));
+  const asHost = await post('state', { me: guest.me }, host.token);
+  assert.ok(!Object.hasOwn(asHost.scene, 'prompt'));
+  assert.equal(asHost.revision, started.revision);
+  const { scene: acting } = await post('state', {}, guest.token);
+  assert.ok(acting.prompt);
+  assert.ok(!Object.hasOwn(acting, 'deck'));
+  const guess = { turn: acting.turn, text: acting.prompt };
+  const result = await action(host, 'correct-guess', 'guess', guess);
+  assert.equal(result.scene.phase, 'reveal');
+  assert.equal(result.scene.prompt, acting.prompt);
+  assert.equal(result.scene.winner, host.me);
+  assert.deepEqual(result.scene.players.map(p => p.points), [1, 1]);
+  const retry = await action(host, 'correct-guess', 'guess', guess);
+  assert.equal(retry.revision, result.revision);
+  assert.deepEqual(retry.scene.players, result.scene.players);
+  await post('switch', { game: 'lobby', epoch }, host.token);
+  await action(guest, 'late-ready', 'ready', {}, 409);
+  const again = await post('switch', { game: 'charades' }, host.token);
+  await action(guest, 'late-ready', 'ready', {}, 409);
+  const fresh = await post('state', {}, host.token);
+  assert.equal(fresh.revision, again.revision);
+  assert.deepEqual(fresh.scene.players, []);
+});
+
+test('a departing Charades actor releases the seat and the host can direct the next round', async t => {
+  const post = await start(t);
+  const host = await post('create', { name: 'A' });
+  const guest = await post('join', { code: host.code, name: 'B' });
+  const { epoch } = await post('switch', { game: 'charades' }, host.token);
+  const action = (player, actionId, type, payload = {}, status = 200) =>
+    post('action', { epoch, actionId, type, payload }, player.token, status);
+  await action(guest, 'take-seat', 'ready');
+  await action(host, 'take-seat', 'ready');
+  const opening = await action(host, 'start', 'next', { turn: 0 });
+  assert.equal(opening.scene.actor, guest.me);
+  const changes = { turn: 1, seconds: 15, prompts: ['Looking for the moon'] };
+  await action(guest, 'guest-direct', 'direct', changes, 409);
+  const changed = await action(host, 'host-direct', 'direct', changes);
+  assert.equal(changed.scene.deadline, opening.scene.deadline);
+  assert.ok(!Object.hasOwn(changed.scene, 'prompt'));
+  await post('leave', {}, guest.token);
+  await action(guest, 'wrong-seat', 'ready', {}, 401);
+  const { scene } = await post('state', {}, host.token);
+  assert.equal(scene.phase, 'reveal');
+  assert.equal(scene.reason, 'Actor left');
+  assert.deepEqual(scene.players, [{ id: host.me, points: 0 }]);
+  const next = await action(host, 'next-round', 'next', { turn: scene.turn });
+  assert.equal(next.scene.actor, host.me);
+  assert.equal(next.scene.seconds, 15);
+  assert.equal(next.scene.prompt, changes.prompts[0]);
 });

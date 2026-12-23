@@ -7,6 +7,8 @@
 <link rel="icon" href="/original/graphogram/games/gamebrain.svg">
 <link rel="stylesheet" href="/deck.css">
 <link rel="stylesheet" href="/friend.css">
+<link rel="stylesheet" href="/media.css">
+<link rel="stylesheet" href="/charades.css">
 <script type="module" src="/deck.js"></script>
 </head>
 <body>
@@ -42,8 +44,19 @@
     <h1 id="lobbyTitle">Pick a game</h1>
     <p id="note"></p>
     <div id="games"></div>
+    <div id="conversation">
+      <section id="roomMedia" hidden>
+        <div class="broadcast">
+          <span id="liveState" role="status">Connecting…</span>
+          <button id="listen" hidden>Enable sound</button>
+          <button id="roomMic" aria-pressed="false" title="Toggle your microphone for everyone here">Mic off</button>
+          <button id="roomCam" aria-pressed="false" title="Share with everyone here. A fallback crop may include some background.">Share cutout</button>
+        </div>
+        <div class="screening" id="tiles"></div>
+      </section>
+    </div>
     <section id="studio">
-      <div class="studioHead"><h2>Green room</h2><button id="preview">Preview camera</button></div>
+      <div class="studioHead"><h2>Dressing room</h2><button id="preview">Preview camera</button></div>
       <div class="studioGrid">
         <div>
           <div class="portrait">
@@ -81,6 +94,7 @@
   </aside>
 </main>
 <main id="stage" hidden>
+  <div id="charades" hidden></div>
   <div id="loading" role="status">
     <h2 id="progress"></h2>
     <p id="reason"></p>

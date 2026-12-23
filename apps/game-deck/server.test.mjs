@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {once} from 'node:events'
 import {portal} from './server.mjs'
+import WebSocket from 'ws'
 
 test('only tracked game assets and same-origin room commands are served', async t=>{
   const root=await mkdtemp(join(tmpdir(),'deck-test-'))
@@ -38,4 +39,28 @@ test('only tracked game assets and same-origin room commands are served', async 
   assert.equal((await create('https://other.example')).status,403)
   const session=await (await create(origin)).json()
   assert.match(session.code,/^[A-Z]{4}$/)
+  const open=async token=>{
+    const ws=new WebSocket(origin.replace('http:', 'ws:')+'/deck/events',{origin})
+    await once(ws,'open')
+    ws.send(token)
+    return ws
+  }
+  const denied=await open('invalid')
+  assert.equal((await once(denied,'close'))[0],4003)
+  const ws=await open(session.token)
+  t.after(()=>ws.terminate())
+  assert.equal(String((await once(ws,'message'))[0]),'refresh')
+  const refresh=once(ws,'message')
+  const joined=await fetch(origin+'/deck/join',{
+    method:'POST',headers:{origin,'Content-Type':'application/json'},
+    body:JSON.stringify({name:'Al',code:session.code})
+  })
+  assert.equal(joined.status,200)
+  assert.equal(String((await refresh)[0]),'refresh')
+  const closed=once(ws,'close')
+  await fetch(origin+'/deck/leave',{
+    method:'POST',headers:{origin,'Content-Type':'application/json',authorization:'Bearer '+session.token},
+    body:'{}'
+  })
+  assert.equal((await closed)[0],4001)
 })

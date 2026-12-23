@@ -16,17 +16,22 @@ The three games already have different signaling protocols, role handling and gr
 
 The platform owns room membership and switching. Native games still own their own play, roles, scores and peer admission. A four-letter code is insufficient public access control. The renderer uses specific native selectors and must be retested when those change.
 
-## Local green room experiment
+## Green room and shared media
 
-The fork adds `POST /deck/profile` to edit the authenticated seat’s name and optional friend in the lobby. Room members receive the friend’s name, style and icon. Chat runs in the browser. No upstream contract changes.
+The portal adds authenticated operations for profile edits, game actions and LiveKit credentials. Only a player's own name and optional AI friend can be updated, and only while in the lobby. The friend’s name, style and icon accompany the room roster. The private conversation stays in the browser.
 
-The parent can keep one private camera stream. After explicit opt-in it lends a clone of a canvas track to each admitted frame through the existing video input helper. Detaching a game stops its borrowed tracks. Each game still negotiates its own WebRTC peers and handles all microphone capture. A guest checks the portal epoch if the native room closes before the next poll. Exiting the portal releases local media even when the network fails.
+The browser holds one LiveKit connection for the session and publishes prepared video with a name specific to the game and switch epoch. A switch stops all outgoing clones and old subscriptions. Opted-in camera hardware can stay active. Video may briefly disappear while a new scene loads. Turning off the camera cancels future sharing. Immediate local cleanup also runs if a leave request fails.
 
-## Where to go next
+The native clients keep their original masks, game controls, audio and data channels. The adapter in `game-video.js` replaces their video senders with a single LiveKit publication. It exchanges participant IDs in native media announcements and limits subscriptions to peers in both rosters. The portal accepts only the current epoch's tracks. An untrusted deployment needs stronger binding of native IDs to authenticated participants and server-side media eviction. The green room and Charades use the relay for both cutouts and room-wide audio. The three native games never publish a room-wide microphone through this adapter. Their existing private routing and sound effects remain intact.
 
-1. Replace DOM selectors one title at a time with an explicit lifecycle for mount, ready, join and dispose. Keep the original HTML, styles, canvases and art. Compare desktop and mobile screenshots at each migration.
-2. Mount the existing LiveKit SessionMedia once at the portal level. Route tracks through a per-game interface. Require a deliberate action before widening a private Graphogram route. Test mute, private chat, Everyone and the transition back to the lobby on two different networks.
-3. Move durable actions to the platform runtime while retaining per-seat secrets. Start with a cooperative game. Verify Sherlock’s private roles and sealed evidence before migrating its ballots.
-4. Add host-managed inference and speech with explicit guest consent, budgets and per-session usage counts. Test the fallback label and reconnection before inviting remote playtesters.
+## Runtime and notifications
 
-A full client rewrite would duplicate the visual work and gameplay details. Separate links would put navigation back on every player. This adapter keeps both projects independently testable. Rollback is stopping the separate portal process. The original Game Deck and Play Platform launchers continue to work.
+Charades uses the upstream server runtime with a small director extension. Its per-seat snapshots hide prompts from guessers. The host can set the next duration and deck or end a round. AI drafts run locally. Only a host-approved change goes to the server. A stale action cannot cross an epoch. Departures release the acting seat. Reloading the host retains the running round.
+
+The portal's WebSocket only sends change notices, never credentials in the URL, room contents or private prompts. Each participant retrieves their own snapshot using the existing authenticated API. A slower polling path covers missed notices and disconnections. This portal does not change the upstream WebSocket protocol.
+
+## Alternatives and next tests
+
+A client rewrite would duplicate the visual work. A blanket transfer of mic handling would put Graphogram’s private audio at risk. The current hybrid keeps its tested private channels at the cost of maintaining peer connections and external signaling. For a broader release, replace selector-based mounting with explicit lifecycle hooks and verify selective relay audio on real devices before retiring the native audio paths. Keep shared inference and speech separately opt-in and budgeted.
+
+Run `npm run test:deck` and the [browser rehearsals](../../apps/game-deck/README.md) after changing either repo. Stop the separate portal and [its local relay](../../apps/game-deck/SFU.md) to roll back. With no relay configured, the original clients retain peer video. Neither the original Pages project nor the upstream deployment is changed.
